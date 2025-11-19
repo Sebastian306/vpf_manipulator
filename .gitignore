@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+*.egg-info/
+dist/
+eggs/
+.eggs/
+
+# Build
+build/
+*.obj
+*.lib
+*.exp
+
+# Generated files
+generated_scene.xml
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

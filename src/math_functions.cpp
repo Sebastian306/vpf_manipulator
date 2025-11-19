@@ -1,0 +1,206 @@
+#include "math_functions.h"
+#include <cmath>
+#include <algorithm>
+#include <stdexcept>
+
+// Vec3 implementations
+Vec3 Vec3::operator+(const Vec3& other) const {
+    return Vec3(x + other.x, y + other.y, z + other.z);
+}
+
+Vec3 Vec3::operator-(const Vec3& other) const {
+    return Vec3(x - other.x, y - other.y, z - other.z);
+}
+
+Vec3 Vec3::operator*(double scalar) const {
+    return Vec3(x * scalar, y * scalar, z * scalar);
+}
+
+Vec3 Vec3::cross(const Vec3& other) const {
+    return Vec3(
+        y * other.z - z * other.y,
+        z * other.x - x * other.z,
+        x * other.y - y * other.x
+    );
+}
+
+double Vec3::norm() const {
+    return std::sqrt(x*x + y*y + z*z);
+}
+
+// Vector implementations
+Vector::Vector(int size) : data(size, 0.0) {}
+
+int Vector::size() const {
+    return (int)data.size();
+}
+
+double& Vector::operator[](int i) {
+    return data[i];
+}
+
+const double& Vector::operator[](int i) const {
+    return data[i];
+}
+
+Vector Vector::operator+(const Vector& other) const {
+    if (size() != other.size()) {
+        throw std::runtime_error("Vector sizes do not match for addition");
+    }
+    Vector result(size());
+    for (int i = 0; i < size(); ++i) {
+        result[i] = data[i] + other[i];
+    }
+    return result;
+}
+
+Vector Vector::operator*(double scalar) const {
+    Vector result(size());
+    for (int i = 0; i < size(); ++i) {
+        result[i] = data[i] * scalar;
+    }
+    return result;
+}
+
+double Vector::norm() const {
+    double sum = 0;
+    for (double val : data) sum += val * val;
+    return std::sqrt(sum);
+}
+
+// Matrix implementations
+Matrix::Matrix(int rows, int cols)
+    : data(rows * cols, 0.0), rows_(rows), cols_(cols) {}
+
+int Matrix::rows() const {
+    return rows_;
+}
+
+int Matrix::cols() const {
+    return cols_;
+}
+
+double& Matrix::operator()(int i, int j) {
+    return data[i * cols_ + j];
+}
+
+const double& Matrix::operator()(int i, int j) const {
+    return data[i * cols_ + j];
+}
+
+Vector Matrix::operator*(const Vector& v) const {
+    if (cols_ != v.size()) {
+        throw std::runtime_error("Matrix and Vector sizes do not match for multiplication");
+    }
+    Vector result(rows_);
+    for (int i = 0; i < rows_; ++i) {
+        double sum = 0;
+        for (int j = 0; j < cols_; ++j) {
+            sum += (*this)(i, j) * v[j];
+        }
+        result[i] = sum;
+    }
+    return result;
+}
+
+Matrix Matrix::transpose() const {
+    Matrix result(cols_, rows_);
+    for (int i = 0; i < rows_; ++i) {
+        for (int j = 0; j < cols_; ++j) {
+            result(j, i) = (*this)(i, j);
+        }
+    }
+    return result;
+}
+
+Matrix Matrix::operator*(const Matrix& other) const {
+    if (cols_ != other.rows_) {
+        throw std::runtime_error("Matrix sizes do not match for multiplication");
+    }
+    Matrix result(rows_, other.cols_);
+    for (int i = 0; i < rows_; ++i) {
+        for (int j = 0; j < other.cols_; ++j) {
+            double sum = 0;
+            for (int k = 0; k < cols_; ++k) {
+                sum += (*this)(i, k) * other(k, j);
+            }
+            result(i, j) = sum;
+        }
+    }
+    return result;
+}
+
+// Free function implementations
+Matrix inverse_gauss_jordan(const Matrix& A) {
+    int n = A.rows();
+
+    // Create the augmented matrix [A | I]
+    Matrix aug(n, 2*n);
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            aug(i, j) = A(i, j);
+            aug(i, j + n) = (i == j) ? 1.0 : 0.0;
+        }
+    }
+
+    // Gauss-Jordan elimination
+    for (int i = 0; i < n; ++i) {
+        // Find pivot
+        double pivot = aug(i, i);
+        if (std::abs(pivot) < 1e-10) {
+            // Swap rows
+            for (int k = i + 1; k < n; ++k) {
+                if (std::abs(aug(k, i)) > 1e-10) {
+                    for (int j = 0; j < 2*n; ++j) {
+                        std::swap(aug(i, j), aug(k, j));
+                    }
+                    pivot = aug(i, i);
+                    break;
+                }
+            }
+        }
+
+        // Normalize pivot row
+        for (int j = 0; j < 2*n; ++j) {
+            aug(i, j) /= pivot;
+        }
+
+        // Eliminate column
+        for (int k = 0; k < n; ++k) {
+            if (k != i) {
+                double factor = aug(k, i);
+                for (int j = 0; j < 2*n; ++j) {
+                    aug(k, j) -= factor * aug(i, j);
+                }
+            }
+        }
+    }
+
+    // Extract inverse matrix
+    Matrix inv(n, n);
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            inv(i, j) = aug(i, j + n);
+        }
+    }
+
+    return inv;
+}
+
+Matrix pseudoinverse_damped(const Matrix& J, double lambda) {
+    // J^T * (J*J^T + λI)^(-1)
+
+    Matrix JT = J.transpose();
+    Matrix JJT = J * JT;
+
+    // Add λI
+    int m = J.rows();
+    for (int i = 0; i < m; ++i) {
+        JJT(i, i) += lambda;
+    }
+
+    // Odwrotność małej macierzy m×m (tutaj Gauss-Jordan)
+    Matrix inv = inverse_gauss_jordan(JJT);
+
+    return JT * inv;
+}
