@@ -150,21 +150,37 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("transpose", &Matrix::transpose, "Transpose the matrix");
 
     // ========================================================================
-    // VPFObstacle struct binding
+    // VPFObstacle abstract class binding
     // ========================================================================
-    py::class_<VPFObstacle>(m, "VPFObstacle")
+    py::class_<VPFObstacle, std::shared_ptr<VPFObstacle>>(m, "VPFObstacle");
+
+    // ========================================================================
+    // VPFSphereObstacle class binding
+    // ========================================================================
+    py::class_<VPFSphereObstacle, VPFObstacle, std::shared_ptr<VPFSphereObstacle>>(m, "VPFSphereObstacle")
         .def(py::init<const Vec3&, double>(),
              py::arg("position"), py::arg("radius"),
-             "Constructor for VPFObstacle")
+             "Constructor for VPFSphereObstacle")
         .def(py::init<double, double, double, double>(),
              py::arg("x"), py::arg("y"), py::arg("z"), py::arg("radius"),
-             "Constructor for VPFObstacle with coordinates")
-        .def_readwrite("position", &VPFObstacle::position)
-        .def_readwrite("radius", &VPFObstacle::radius)
-        .def("__repr__", [](const VPFObstacle& obs) {
-            return "VPFObstacle(position=(" + std::to_string(obs.position.x) + ", " +
-                   std::to_string(obs.position.y) + ", " + std::to_string(obs.position.z) +
-                   "), radius=" + std::to_string(obs.radius) + ")";
+             "Constructor for VPFSphereObstacle with coordinates")
+        .def("__repr__", [](const VPFSphereObstacle& obs) {
+            return "VPFSphereObstacle(position=(...), radius=...)";
+        });
+
+    // ========================================================================
+    // VPFBoxObstacle class binding
+    // ========================================================================
+    py::class_<VPFBoxObstacle, VPFObstacle, std::shared_ptr<VPFBoxObstacle>>(m, "VPFBoxObstacle")
+        .def(py::init<const Vec3&, const Vec3&>(),
+             py::arg("min_corner"), py::arg("max_corner"),
+             "Constructor for VPFBoxObstacle from Vec3 corners")
+        .def(py::init<double, double, double, double, double, double>(),
+             py::arg("min_x"), py::arg("min_y"), py::arg("min_z"),
+             py::arg("max_x"), py::arg("max_y"), py::arg("max_z"),
+             "Constructor for VPFBoxObstacle with coordinates")
+        .def("__repr__", [](const VPFBoxObstacle& obs) {
+            return "VPFBoxObstacle(min_corner=(...), max_corner=(...))";
         });
 
     // ========================================================================
@@ -222,12 +238,12 @@ PYBIND11_MODULE(vpf_simulation, m) {
     // ========================================================================
     py::class_<VPFController>(m, "VPFController")
         .def(py::init<int, double, const Vec3&, const VPFTarget&,
-                      const std::vector<VPFObstacle>&, bool>(),
+                      const std::vector<std::shared_ptr<VPFObstacle>>&, bool>(),
              py::arg("n_segments"),
              py::arg("segment_length"),
              py::arg("starting_point"),
              py::arg("target"),
-             py::arg("obstacles") = std::vector<VPFObstacle>(),
+             py::arg("obstacles") = std::vector<std::shared_ptr<VPFObstacle>>(),
              py::arg("stiff") = true,
              "Constructor for VPFController")
 

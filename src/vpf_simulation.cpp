@@ -90,37 +90,6 @@ Vec3 apply_transform(const Matrix& transform, const Vec3& point) {
     return Vec3(x, y, z);
 }
 
-// Helper function to compute closest point on a line segment to a given point
-// Returns: {closest_point_on_segment, distance, t_parameter}
-std::tuple<Vec3, double, double> point_to_segment_distance(const Vec3& point, const Vec3& seg_start, const Vec3& seg_end) {
-    Vec3 segment = seg_end - seg_start;
-    Vec3 to_point = point - seg_start;
-
-    double segment_length_sq = segment.x * segment.x + segment.y * segment.y + segment.z * segment.z;
-
-    if (segment_length_sq < 1e-12) {
-        // Degenerate segment (start == end)
-        double dist = to_point.norm();
-        return {seg_start, dist, 0.0};
-    }
-
-    // Project point onto line, clamped to segment
-    double t = (to_point.x * segment.x + to_point.y * segment.y + to_point.z * segment.z) / segment_length_sq;
-    t = std::max(0.0, std::min(1.0, t));
-
-    // Closest point on segment
-    Vec3 closest_point(
-        seg_start.x + t * segment.x,
-        seg_start.y + t * segment.y,
-        seg_start.z + t * segment.z
-    );
-
-    Vec3 diff = point - closest_point;
-    double distance = diff.norm();
-
-    return {closest_point, distance, t};
-}
-
 // ============================================================================
 // VPFController implementation
 // ============================================================================
@@ -130,7 +99,7 @@ VPFController::VPFController(
     double segment_length,
     const Vec3& starting_point,
     const VPFTarget& target,
-    const std::vector<VPFObstacle>& obstacles,
+    const std::vector<std::shared_ptr<VPFObstacle>>& obstacles,
     bool stiff
 )
     : n_segments(n_segments),
@@ -304,17 +273,20 @@ std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
             Vec3 seg_end = positions[i];
 
             // Compute distance from obstacle to segment
-            auto [closest_pt, distance, t] = point_to_segment_distance(obstacle.position, seg_start, seg_end);
+            auto [closest_pt_on_segment, closest_pt_on_obstacle] = obstacle->closest_points_to_segment(seg_start, seg_end);
+            
+            auto distance = (closest_pt_on_segment - closest_pt_on_obstacle).norm();
+            auto t = ((closest_pt_on_segment - seg_start).norm()) / ((seg_end - seg_start).norm() + 1e-12);
 
             // If this is the closest so far
             if (distance < min_distance) {
                 min_distance = distance;
                 closest_segment = i;
                 closest_t = t;
-                closest_point_on_segment = closest_pt;
+                closest_point_on_segment = closest_pt_on_segment;
 
                 // Repulsive direction: from obstacle toward closest point on segment
-                Vec3 repulsive_direction = closest_pt - obstacle.position;
+                Vec3 repulsive_direction = closest_pt_on_segment - closest_pt_on_obstacle;
                 double dir_norm = repulsive_direction.norm();
                 if (dir_norm > 1e-6) {
                     repulsive_direction = repulsive_direction * (1.0 / dir_norm);

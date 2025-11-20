@@ -2,17 +2,10 @@
 #define VPF_SIMULATION_H
 
 #include "math_functions.h"
+#include "vpf_obstacles.h"
 #include <vector>
 #include <utility>
-
-// Structure representing a 3D obstacle
-struct VPFObstacle {
-    Vec3 position;
-    double radius;
-
-    VPFObstacle(const Vec3& pos, double r) : position(pos), radius(r) {}
-    VPFObstacle(double x, double y, double z, double r) : position(x, y, z), radius(r) {}
-};
+#include <memory>
 
 // Structure representing a target position
 struct VPFTarget {
@@ -47,7 +40,7 @@ private:
     double segment_length;
     Vec3 starting_point;
     VPFTarget target;
-    std::vector<VPFObstacle> obstacles;
+    std::vector<std::shared_ptr<VPFObstacle>> obstacles;
     bool stiff;
 
     // Control parameters
@@ -81,7 +74,7 @@ public:
         double segment_length,
         const Vec3& starting_point,
         const VPFTarget& target,
-        const std::vector<VPFObstacle>& obstacles = {},
+        const std::vector<std::shared_ptr<VPFObstacle>>& obstacles = {},
         bool stiff = true
     );
 

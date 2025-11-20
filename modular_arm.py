@@ -364,6 +364,63 @@ class ModularArmSimulation:
 
         self._initialize_mujoco()
 
+    def add_box_obstacle(self, min_corner, max_corner, rgba=None):
+        """
+        Add box obstacle to the scene.
+
+        Args:
+            min_corner: tuple (x, y, z) minimum corner position
+            max_corner: tuple (x, y, z) maximum corner position
+            rgba: color (r, g, b, a), default red
+        """
+        if rgba is None:
+            rgba = (0.8, 0.1, 0.1, 0.8)
+
+        obstacle_id = len(self.obstacles)
+
+        # Calculate center and size
+        center = (
+            (min_corner[0] + max_corner[0]) / 2,
+            (min_corner[1] + max_corner[1]) / 2,
+            (min_corner[2] + max_corner[2]) / 2
+        )
+        size = (
+            (max_corner[0] - min_corner[0]) / 2,
+            (max_corner[1] - min_corner[1]) / 2,
+            (max_corner[2] - min_corner[2]) / 2
+        )
+
+        self.obstacles.append({
+            'type': 'box',
+            'min_corner': min_corner,
+            'max_corner': max_corner,
+            'center': center,
+            'size': size,
+            'rgba': rgba,
+            'id': obstacle_id
+        })
+
+        worldbody = self.xml_tree.find('worldbody')
+        obstacle_body = ET.SubElement(worldbody, 'body', {
+            'name': f'obstacle_{obstacle_id}',
+            'pos': f'{center[0]} {center[1]} {center[2]}'
+        })
+        ET.SubElement(obstacle_body, 'geom', {
+            'name': f'obstacle_geom_{obstacle_id}',
+            'type': 'box',
+            'size': f'{size[0]} {size[1]} {size[2]}',
+            'rgba': f'{rgba[0]} {rgba[1]} {rgba[2]} {rgba[3]}',
+            'contype': '1',
+            'conaffinity': '1',
+            'mass': '0.1'
+        })
+        ET.SubElement(obstacle_body, 'joint', {
+            'name': f'obstacle_free_joint_{obstacle_id}',
+            'type': 'free'
+        })
+
+        self._initialize_mujoco()
+
     def add_target(self, position, radius=0.1, rgba=None):
         """
         Add target for the arm (target sphere).
