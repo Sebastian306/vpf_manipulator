@@ -23,7 +23,15 @@ def get_joint_angles(sim):
     angles = sim.get_joint_angles()
     theta = np.array([angles[2*i] for i in range(sim.n_segments)])
     phi = np.array([angles[2*i + 1] for i in range(sim.n_segments)])
-    return VPFJointAngles_from_numpy(theta, phi)
+    joint_angles = VPFJointAngles_from_numpy(theta, phi)
+
+    # Set joint limits from configuration (if defined)
+    if hasattr(ArmConfig, 'THETA_LIMITS') and ArmConfig.THETA_LIMITS is not None:
+        joint_angles.thetaLimits = ArmConfig.THETA_LIMITS
+    if hasattr(ArmConfig, 'PHI_LIMITS') and ArmConfig.PHI_LIMITS is not None:
+        joint_angles.phiLimits = ArmConfig.PHI_LIMITS
+
+    return joint_angles
 
 
 def vpf_to_mujoco_velocities(vpf_velocities, n_segments):
@@ -47,8 +55,9 @@ def print_status(t, sim, vpf_controller, angles, mujoco_vel, cart_vel, true_vel)
     vpf_positions = vpf_controller.get_positions(angles)
     vpf_ee = vpf_positions[-1]
 
-    print(f"t={t:.1f}s | dist={distance:.3f}m | "
-          f"EE=({ee_pos[0]:.2f},{ee_pos[1]:.2f},{ee_pos[2]:.2f}) | "
+    print(f"t={t:.1f}s |"
+        #   f" dist={distance:.3f}m | "
+        #   f"EE=({ee_pos[0]:.2f},{ee_pos[1]:.2f},{ee_pos[2]:.2f}) | "
           f"|v_desired|={np.linalg.norm([cart_vel.x, cart_vel.y, cart_vel.z]):.3f} | "
           f"|v_true|={np.linalg.norm(true_vel):.3f}")
 
@@ -100,9 +109,10 @@ def run_simulation():
     vpf_controller.set_k_attract(ControlParams.K_ATTRACT)
     vpf_controller.set_k_repel(ControlParams.K_REPEL)
     vpf_controller.set_k_damping(ControlParams.K_DAMPING)
+    vpf_controller.set_k_limit(ControlParams.K_LIMIT)
 
     print(f"Segments: {ArmConfig.N_SEGMENTS}, DOF: {2*ArmConfig.N_SEGMENTS}")
-    print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}\n")
+    print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}, k_limit={ControlParams.K_LIMIT}\n")
 
     # Run simulation with viewer
     with mujoco.viewer.launch_passive(sim.model, sim.data) as viewer:

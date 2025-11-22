@@ -103,6 +103,29 @@ Vector Matrix::operator*(const Vector& v) const {
     return result;
 }
 
+Matrix Matrix::operator*(double scalar) const {
+    Matrix result(rows_, cols_);
+    for (int i = 0; i < rows_; ++i) {
+        for (int j = 0; j < cols_; ++j) {
+            result(i, j) = (*this)(i, j) * scalar;
+        }
+    }
+    return result;
+}
+
+Matrix Matrix::operator/(double scalar) const {
+    if (std::abs(scalar) < 1e-10) {
+        throw std::runtime_error("Division by zero in Matrix scalar division");
+    }
+    Matrix result(rows_, cols_);
+    for (int i = 0; i < rows_; ++i) {
+        for (int j = 0; j < cols_; ++j) {
+            result(i, j) = (*this)(i, j) / scalar;
+        }
+    }
+    return result;
+}
+
 Matrix Matrix::transpose() const {
     Matrix result(cols_, rows_);
     for (int i = 0; i < rows_; ++i) {
@@ -128,6 +151,31 @@ Matrix Matrix::operator*(const Matrix& other) const {
         }
     }
     return result;
+}
+
+Matrix Matrix::operator+(const Matrix& other) const {
+    if (rows_ != other.rows_ || cols_ != other.cols_) {
+        throw std::runtime_error("Matrix sizes do not match for addition");
+    }
+    Matrix result(rows_, cols_);
+    for (int i = 0; i < rows_; ++i) {
+        for (int j = 0; j < cols_; ++j) {
+            result(i, j) = (*this)(i, j) + other(i, j);
+        }
+    }
+    return result;
+}
+
+Matrix Matrix::operator-(const Matrix& other) const {
+    return (*this) + (other * -1.0);
+}
+
+Matrix Matrix::identity(int size) {
+    Matrix I(size, size);
+    for (int i = 0; i < size; ++i) {
+        I(i, i) = 1.0;
+    }
+    return I;
 }
 
 // Free function implementations

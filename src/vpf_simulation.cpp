@@ -110,7 +110,8 @@ VPFController::VPFController(
       stiff(stiff),
       k_attract(1.0),
       k_repel(1.0),
-      k_damping(0.5)
+      k_damping(0.5),
+      k_limit(1.0)
 {}
 
 // Forward kinematics implementation
@@ -322,6 +323,39 @@ std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
     }
 }
 
+Vector VPFController::compute_limit_velocity_impl(
+    const VPFJointAngles& angles
+) const {
+    Vector limit_joint_velocity(2 * n_segments);
+    if ( angles.thetaLimits.size() == angles.theta.size() ){
+        for (int i = 0; i < n_segments; ++i) {
+            double theta_i = angles.theta[i];
+            double middle = (angles.thetaLimits[i].first + angles.thetaLimits[i].second) / 2.0;
+            double range = (angles.thetaLimits[i].second - angles.thetaLimits[i].first) / 2.0;
+            double limit_velocity = -k_limit * (theta_i - middle) / (range + 1e-6);
+            limit_joint_velocity[i] = limit_velocity;
+        }
+    }
+    if ( angles.phiLimits.size() == angles.phi.size() ){
+        for (int i = 0; i < n_segments; ++i) {
+            double phi_i = angles.phi[i];
+            double middle = (angles.phiLimits[i].first + angles.phiLimits[i].second) / 2.0;
+            double range = (angles.phiLimits[i].second - angles.phiLimits[i].first) / 2.0;
+            double limit_velocity = -k_limit * (phi_i - middle) / (range + 1e-6);
+            limit_joint_velocity[n_segments + i] = limit_velocity;
+        }
+    }
+    
+    // Map velocities into null space of Jacobian
+    Vector angles_flat = angles.flatten();
+    Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
+    Matrix J_pinv = pseudoinverse_damped(J_end);
+    Matrix identity = Matrix::identity(2 * n_segments);
+    Matrix null_space_projector = identity - J_pinv * J_end;
+
+    return null_space_projector * limit_joint_velocity;
+}
+
 // Public methods
 
 Vec3 VPFController::compute_ee_velocity_from_joint_velocities(
@@ -352,10 +386,12 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
     // Compute repulsive velocity
     auto [repel_joint_vel, repel_cart_vel] = compute_repulsive_velocity_impl(angles_flat, current_ee_velocity);
 
+    auto limit_joint_vel = compute_limit_velocity_impl(angles);
+
     // Combine joint velocities
     Vector total_joint_vel(2 * n_segments);
     for (int i = 0; i < 2 * n_segments; ++i) {
-        total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i];
+        total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i] + limit_joint_vel[i];
     }
 
     // Combine cartesian velocities

@@ -22,6 +22,9 @@ struct VPFTarget {
 struct VPFJointAngles {
     Vector theta;  // Rotation angles
     Vector phi;    // Bending angles
+    
+    std::vector<std::pair<double, double>> thetaLimits; // (min, max) for each theta
+    std::vector<std::pair<double, double>> phiLimits;   // (min, max) for each phi
 
     VPFJointAngles(int n_segments) : theta(n_segments), phi(n_segments) {}
     VPFJointAngles(const Vector& theta_angles, const Vector& phi_angles);
@@ -47,6 +50,7 @@ private:
     double k_attract;
     double k_repel;
     double k_damping;
+    double k_limit;
 
     // Private implementation methods
     std::vector<Vec3> forward_kinematics_impl(
@@ -67,6 +71,9 @@ private:
         const Vector& angles_flat,
         const Vec3& current_ee_velocity
     ) const;
+    Vector compute_limit_velocity_impl(
+        const VPFJointAngles& angles
+    ) const;
 
 public:
     VPFController(
@@ -82,11 +89,13 @@ public:
     void set_k_attract(double k) { k_attract = k; }
     void set_k_repel(double k) { k_repel = k; }
     void set_k_damping(double k) { k_damping = k; }
+    void set_k_limit(double k) { k_limit = k; }
 
     // Getters for control parameters
     double get_k_attract() const { return k_attract; }
     double get_k_repel() const { return k_repel; }
     double get_k_damping() const { return k_damping; }
+    double get_k_limit() const { return k_limit; }
 
     // Main control function
     // Returns: (joint_velocities, cartesian_velocity)

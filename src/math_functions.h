@@ -46,6 +46,12 @@ public:
     Vector operator*(const Vector& v) const;
     Matrix transpose() const;
     Matrix operator*(const Matrix& other) const;
+    Matrix operator+(const Matrix& other) const;
+    Matrix operator-(const Matrix& other) const;
+    Matrix operator*(double scalar) const;
+    Matrix operator/(double scalar) const;
+
+    static Matrix identity(int size);
 };
 
 // Calculate the inverse of a matrix using Gauss-Jordan elimination

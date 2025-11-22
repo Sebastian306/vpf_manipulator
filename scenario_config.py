@@ -14,11 +14,27 @@ class ArmConfig:
     STIFF = False
     KINEMATIC = False
 
+    # Joint limits (min, max) in radians for each segment
+    # If None, no limits are applied
+    # Format: [(theta_min, theta_max), ...] for theta angles
+    #         [(phi_min, phi_max), ...] for phi angles
+    THETA_LIMITS = [
+        (-3.14, 3.14),
+        (-3.14, 3.14),
+        (-3.14, 3.14),
+    ]
+    PHI_LIMITS = [
+        (-0.7, 0.7),
+        (-0.7, 0.7),
+        (-0.7, 0.7),
+    ]
+
 class ControlParams:
     """VPF controller parameters"""
     K_ATTRACT = 1.0
     K_REPEL = 0.015
     K_DAMPING = 0.5
+    K_LIMIT = 0.5  # Joint limit avoidance gain
     MAX_VELOCITY = 2.0  # rad/s
 
 class Scenario:
@@ -27,22 +43,47 @@ class Scenario:
     # Obstacles: list of dictionaries with type-specific parameters
     # Sphere: {'type': 'sphere', 'position': (x, y, z), 'radius': r}
     # Box: {'type': 'box', 'min_corner': (x, y, z), 'max_corner': (x, y, z)}
+    # OBSTACLES = [
+    #     {'type': 'sphere', 'position': (0.5, 0.3, 1.0), 'radius': 0.15},
+    #     {'type': 'sphere', 'position': (-0.3, 0.5, 1.2), 'radius': 0.12},
+    #     {'type': 'sphere', 'position': (0.2, -0.4, 1.5), 'radius': 0.1},
+    # ]
+
+    
+    # # Initial target position
+    # INITIAL_TARGET = (0.7, 0.0, 1.8)
+    # # Waypoints with timing: [(time, position), ...]
+    # WAYPOINTS = [
+    #     (5.0, (0.0, -0.6, 1.2)),
+    #     (10.0, (-0.5, 0.8, 2.0)),
+    #     (20.0, (0.4, 0.6, 0.2))
+    # ]
+
     OBSTACLES = [
-        {'type': 'sphere', 'position': (0.5, 0.3, 1.0), 'radius': 0.15},
-        {'type': 'sphere', 'position': (-0.3, 0.5, 1.2), 'radius': 0.12},
-        {'type': 'sphere', 'position': (0.2, -0.4, 1.5), 'radius': 0.1},
-        # {'type': 'box', 'min_corner': (-0.8, -0.2, 0), 'max_corner': (-0.2, 0.0, 2.0)},
+        {'type': 'box', 'min_corner': (-0.4, -0.6, 0), 'max_corner': (-0.2, 0.6, 1.0)},
     ]
 
+
     # Initial target position
-    INITIAL_TARGET = (0.7, 0.0, 1.8)
+    # INITIAL_TARGET = (0.7, 0.0, 0.2)
+    INITIAL_TARGET = (-1, 0.0, 1)
 
     # Waypoints with timing: [(time, position), ...]
     WAYPOINTS = [
-        (5.0, (0.0, -0.6, 1.2)),
-        (10.0, (-0.5, 0.8, 2.0)),
-        (20.0, (0.4, 0.6, 0.2))
+        (7.0, (-0.7, 0.0, 0.6)),
+        (15.0, (0.5, 0.5, 0.5)),
     ]
+
+    
+
+    # # Initial target position
+    # INITIAL_TARGET = (0.7, 0.0, 0.2)
+    # # Waypoints with timing: [(time, position), ...]
+    # WAYPOINTS = [
+    #     (5.0, (-0.7, 0.0, 0.2)),
+    #     (10.0, (-0.5, 0.8, 2.0)),
+    #     (20.0, (0.4, 0.6, 0.2))
+    # ]
 
     # Visualization colors
     OBSTACLE_COLOR = (0.8, 0.1, 0.1, 0.7)

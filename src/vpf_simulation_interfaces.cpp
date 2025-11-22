@@ -214,6 +214,8 @@ PYBIND11_MODULE(vpf_simulation, m) {
              "Constructor for VPFJointAngles with theta and phi")
         .def_readwrite("theta", &VPFJointAngles::theta)
         .def_readwrite("phi", &VPFJointAngles::phi)
+        .def_readwrite("thetaLimits", &VPFJointAngles::thetaLimits)
+        .def_readwrite("phiLimits", &VPFJointAngles::phiLimits)
         .def("flatten", &VPFJointAngles::flatten,
              "Flatten angles into single vector [theta..., phi...]")
         .def_static("from_flat", &VPFJointAngles::from_flat,
@@ -251,11 +253,13 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("set_k_attract", &VPFController::set_k_attract, py::arg("k"))
         .def("set_k_repel", &VPFController::set_k_repel, py::arg("k"))
         .def("set_k_damping", &VPFController::set_k_damping, py::arg("k"))
+        .def("set_k_limit", &VPFController::set_k_limit, py::arg("k"))
 
         // Getters
         .def("get_k_attract", &VPFController::get_k_attract)
         .def("get_k_repel", &VPFController::get_k_repel)
         .def("get_k_damping", &VPFController::get_k_damping)
+        .def("get_k_limit", &VPFController::get_k_limit)
         .def("get_n_segments", &VPFController::get_n_segments)
         .def("get_segment_length", &VPFController::get_segment_length)
         .def("get_starting_point", &VPFController::get_starting_point)
