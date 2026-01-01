@@ -28,12 +28,17 @@ double clamp(double value, double min_val, double max_val) {
     return value;
 }
 
-Vec3 closest_point_on_box(const Vec3& p, const Vec3& box_min, const Vec3& box_max) {
-    return Vec3(
-        clamp(p.x, box_min.x, box_max.x),
-        clamp(p.y, box_min.y, box_max.y),
-        clamp(p.z, box_min.z, box_max.z)
-    );
+Vec3 compute_repulsive_force_helper(const Vec3& point, const Vec3& closest_pt_on_obstacle, double k_repel) {
+    Vec3 repulsive_direction = point - closest_pt_on_obstacle;
+    double distance = repulsive_direction.norm();
+
+    if (distance > 1e-6) {
+        repulsive_direction = repulsive_direction * (1.0 / distance);
+        // Repulsive force inversely proportional to distance squared
+        return repulsive_direction * (k_repel / (distance * distance + 1e-6));
+    }
+
+    return Vec3(0, 0, 0);
 }
 
 std::vector<Vec3> generate_box_corners(const Vec3& box_min, const Vec3& box_max) {
@@ -69,6 +74,132 @@ std::tuple<Vec3, Vec3> VPFSphereObstacle::closest_points_to_segment(const Vec3& 
     return {closest_pt_on_segment, closest_pt_on_sphere};
 }
 
+Vec3 VPFSphereObstacle::closest_point(const Vec3& point) const {
+    Vec3 dir = point - position;
+    double dist = dir.norm();
+    if (dist < 1e-6) {
+        return Vec3(position.x + radius, position.y, position.z);
+    } else {
+        dir = dir * (1.0 / dist);
+        return position + dir * radius;
+    }
+}
+
+Vec3 VPFSphereObstacle::repulsive_force(const Vec3& point, double k_repel) const {
+    Vec3 closest_pt_on_obstacle = closest_point(point);
+    return compute_repulsive_force_helper(point, closest_pt_on_obstacle, k_repel);
+}
+
+Vec3 VPFSphereObstacle::tangential_field(const Vec3& point, const Vec3& goal, double k_tang) const {
+    // Transform to coordinate system centered at sphere center
+    Vec3 relative_pos = point - position;
+    double R = relative_pos.norm();
+
+    if (R < 1e-6) {
+        return Vec3(0, 0, 0); // Inside the sphere
+    }
+
+    // Direction to goal (in global coordinate system)
+    Vec3 to_goal = goal - position;
+    double to_goal_norm = to_goal.norm();
+
+    if (to_goal_norm < 1e-6) {
+        return Vec3(0, 0, 0); // Goal inside the sphere
+    }
+
+    // Normalize direction to goal
+    to_goal = to_goal * (1.0 / to_goal_norm);
+
+    // Create coordinate system with Z axis pointing OPPOSITE to goal
+    // (because the south pole w_S is in the direction of the goal and should have Z = -R)
+    Vec3 z_axis = to_goal * (-1.0);
+
+    // Choose any vector perpendicular to z_axis as x_axis
+    Vec3 x_axis;
+    if (std::abs(z_axis.x) < 0.9) {
+        x_axis = Vec3(1, 0, 0).cross(z_axis);
+    } else {
+        x_axis = Vec3(0, 1, 0).cross(z_axis);
+    }
+    double x_axis_norm = x_axis.norm();
+    if (x_axis_norm < 1e-6) {
+        return Vec3(0, 0, 0);
+    }
+    x_axis = x_axis * (1.0 / x_axis_norm);
+
+    // y_axis = z_axis × x_axis
+    Vec3 y_axis = z_axis.cross(x_axis);
+
+    // Transform relative_pos to local coordinate system (dot product = projection)
+    double X = relative_pos.x * x_axis.x + relative_pos.y * x_axis.y + relative_pos.z * x_axis.z;
+    double Y = relative_pos.x * y_axis.x + relative_pos.y * y_axis.y + relative_pos.z * y_axis.z;
+    double Z = relative_pos.x * z_axis.x + relative_pos.y * z_axis.y + relative_pos.z * z_axis.z;
+
+    // Apply tangential field formulas
+    // w_X = (2 R X (R-Z) (R^2-X^2-Y^2-2 R Z+Z^2))/(Sqrt[(R^2 (X^2+Y^2))/(R-Z)^2] (R^2+X^2+Y^2-2 R Z+Z^2)^2)
+    // w_Y = (2 R Y (R-Z) (R^2-X^2-Y^2-2 R Z+Z^2))/(Sqrt[(R^2 (X^2+Y^2))/(R-Z)^2] (R^2+X^2+Y^2-2 R Z+Z^2)^2)
+    // w_Z = (4 Sqrt[(R^2 (X^2+Y^2))/(R-Z)^2] (R-Z)^4)/(R (R^2+X^2+Y^2-2 R Z+Z^2)^2)
+
+    double X2 = X * X;
+    double Y2 = Y * Y;
+    double Z2 = Z * Z;
+    double R2 = R * R;
+    double rho2 = X2 + Y2; // X^2 + Y^2
+
+    // Check if we are at the north pole (Z /approx R)
+    if (std::abs(Z - R) < 1e-6) {
+        return Vec3(0, 0, 0); // North pole - field undefined
+    }
+
+    double R_minus_Z = R - Z;
+    double numerator_term = R2 - X2 - Y2 - 2*R*Z + Z2; // R^2 - X^2 - Y^2 - 2RZ + Z^2
+    double denominator_term = R2 + X2 + Y2 - 2*R*Z + Z2; // R^2 + X^2 + Y^2 - 2RZ + Z^2
+    double denominator_term2 = denominator_term * denominator_term;
+
+    // Check division by zero
+    if (denominator_term2 < 1e-12) {
+        return Vec3(0, 0, 0);
+    }
+
+    // sqrt_term = Sqrt[(R^2 (X^2+Y^2))/(R-Z)^2]
+    double sqrt_term = (R * std::sqrt(rho2)) / std::abs(R_minus_Z);
+
+    if (sqrt_term < 1e-12) {
+        return Vec3(0, 0, 0); // On Z axis (X=Y=0)
+    }
+
+    double w_X = (2 * R * X * R_minus_Z * numerator_term) / (sqrt_term * denominator_term2);
+    double w_Y = (2 * R * Y * R_minus_Z * numerator_term) / (sqrt_term * denominator_term2);
+    double w_Z = (4 * sqrt_term * R_minus_Z * R_minus_Z * R_minus_Z * R_minus_Z) / (R * denominator_term2);
+
+    // Transform result back to global coordinate system
+    Vec3 result(
+        x_axis.x * w_X + y_axis.x * w_Y + z_axis.x * w_Z,
+        x_axis.y * w_X + y_axis.y * w_Y + z_axis.y * w_Z,
+        x_axis.z * w_X + y_axis.z * w_Y + z_axis.z * w_Z
+    );
+
+    return result * k_tang;
+}
+
+Vec3 VPFBoxObstacle::closest_point(const Vec3& point) const {
+    return Vec3(
+        clamp(point.x, min_corner.x, max_corner.x),
+        clamp(point.y, min_corner.y, max_corner.y),
+        clamp(point.z, min_corner.z, max_corner.z)
+    );
+}
+
+Vec3 VPFBoxObstacle::repulsive_force(const Vec3& point, double k_repel) const {
+    Vec3 closest_pt_on_obstacle = closest_point(point);
+    return compute_repulsive_force_helper(point, closest_pt_on_obstacle, k_repel);
+}
+
+Vec3 VPFBoxObstacle::tangential_field(const Vec3& point, const Vec3& goal, double k_tang) const {
+    // Pole tangencjalne dla boxa nie jest zdefiniowane
+    return Vec3(0, 0, 0);
+}
+
 std::tuple<Vec3, Vec3> VPFBoxObstacle::closest_points_to_segment(const Vec3& seg_start, const Vec3& seg_end) const {
     // One of the closest points is alvays edge point on segment or edge point on box
     Vec3 closest_pt_on_segment, closest_pt_on_box;
@@ -88,7 +219,7 @@ std::tuple<Vec3, Vec3> VPFBoxObstacle::closest_points_to_segment(const Vec3& seg
 
     // Check segment endpoints
     for (const auto& seg_pt : {seg_start, seg_end}) {
-        Vec3 pt_on_box = closest_point_on_box(seg_pt, min_corner, max_corner);
+        Vec3 pt_on_box = closest_point(seg_pt);
         double distance = (pt_on_box - seg_pt).norm();
         if (distance < min_distance) {
             min_distance = distance;

@@ -49,6 +49,7 @@ private:
     // Control parameters
     double k_attract;
     double k_repel;
+    double k_tangential;
     double k_damping;
     double k_limit;
 
@@ -63,13 +64,15 @@ private:
         const int link_index,
         const double last_segment_length = 0
     ) const;
-    std::pair<Vector, Vec3> compute_attractive_velocity_impl(
+    std::pair<Vector, Vec3> compute_end_effector_velocity_impl(
         const Vector& angles_flat,
         const Vec3& current_ee_velocity
     ) const;
-    std::pair<Vector, Vec3> compute_repulsive_velocity_impl(
-        const Vector& angles_flat,
-        const Vec3& current_ee_velocity
+    std::pair<Vector, Vec3> compute_closest_link_repulsive_velocity_impl(
+        const Vector& angles_flat
+    ) const;
+    Vec3 compute_repulsive_velocity_impl(
+        const Vec3& point
     ) const;
     Vector compute_limit_velocity_impl(
         const VPFJointAngles& angles
@@ -88,12 +91,14 @@ public:
     // Setters for control parameters
     void set_k_attract(double k) { k_attract = k; }
     void set_k_repel(double k) { k_repel = k; }
+    void set_k_tangential(double k) { k_tangential = k; }
     void set_k_damping(double k) { k_damping = k; }
     void set_k_limit(double k) { k_limit = k; }
 
     // Getters for control parameters
     double get_k_attract() const { return k_attract; }
     double get_k_repel() const { return k_repel; }
+    double get_k_tangential() const { return k_tangential; }
     double get_k_damping() const { return k_damping; }
     double get_k_limit() const { return k_limit; }
 

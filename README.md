@@ -26,6 +26,12 @@ Requirements: Python 3.8+
 ```
 pip install mujoco numpy
 ```
+## Building C++ source code
+Using pybind11 to build the C++ extension module.
+
+```
+python setup.py build_ext --inplace
+```
 
 ## Running
 

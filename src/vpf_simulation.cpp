@@ -110,6 +110,7 @@ VPFController::VPFController(
       stiff(stiff),
       k_attract(1.0),
       k_repel(1.0),
+      k_tangential(0.0),
       k_damping(0.5),
       k_limit(1.0)
 {}
@@ -215,7 +216,7 @@ Matrix VPFController::compute_jacobian_for_link(const Vector& angles_flat, const
 }
 
 // Compute attractive velocity
-std::pair<Vector, Vec3> VPFController::compute_attractive_velocity_impl(
+std::pair<Vector, Vec3> VPFController::compute_end_effector_velocity_impl(
     const Vector& angles_flat,
     const Vec3& current_ee_velocity
 ) const {
@@ -229,14 +230,13 @@ std::pair<Vector, Vec3> VPFController::compute_attractive_velocity_impl(
 
     // Attractive force proportional to distance
     Vec3 attractive_force = direction * (k_attract / (distance + 1e-6));
-
-    // Combined desired velocity = attractive force
-    Vec3 attractive_velocity_cartesian = attractive_force;
+    Vec3 repulsive_force = compute_repulsive_velocity_impl(end_effector_pos);
+    // Combined desired velocity = attractive force + repulsive force
+    Vec3 velocity_cartesian = attractive_force + repulsive_force;
 
     // Velocity damping
     Vec3 damping_force = current_ee_velocity * (-k_damping);
-    attractive_velocity_cartesian = attractive_velocity_cartesian + damping_force;
-
+    velocity_cartesian = velocity_cartesian + damping_force;
     // Compute Jacobian for end-effector
     Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
 
@@ -245,19 +245,18 @@ std::pair<Vector, Vec3> VPFController::compute_attractive_velocity_impl(
 
     // Convert Vec3 to Vector for multiplication
     Vector cart_vel_vector(3);
-    cart_vel_vector[0] = attractive_velocity_cartesian.x;
-    cart_vel_vector[1] = attractive_velocity_cartesian.y;
-    cart_vel_vector[2] = attractive_velocity_cartesian.z;
+    cart_vel_vector[0] = velocity_cartesian.x;
+    cart_vel_vector[1] = velocity_cartesian.y;
+    cart_vel_vector[2] = velocity_cartesian.z;
 
     // Compute joint velocities
     Vector joint_velocity = J_pinv * cart_vel_vector;
 
-    return {joint_velocity, attractive_velocity_cartesian};
+    return {joint_velocity, velocity_cartesian};
 }
 
-std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
-    const Vector& angles_flat,
-    const Vec3& current_ee_velocity
+std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_impl(
+    const Vector& angles_flat
 ) const {
     // Get positions of all joints
     std::vector<Vec3> positions = forward_kinematics_impl(angles_flat);
@@ -286,14 +285,8 @@ std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
                 closest_t = t;
                 closest_point_on_segment = closest_pt_on_segment;
 
-                // Repulsive direction: from obstacle toward closest point on segment
-                Vec3 repulsive_direction = closest_pt_on_segment - closest_pt_on_obstacle;
-                double dir_norm = repulsive_direction.norm();
-                if (dir_norm > 1e-6) {
-                    repulsive_direction = repulsive_direction * (1.0 / dir_norm);
-                }
-                // Repulsive force inversely proportional to distance squared
-                repulsive_velocity_cartesian = repulsive_direction * (k_repel / (distance * distance + 1e-6));
+                // Compute repulsive force using obstacle's method
+                repulsive_velocity_cartesian = obstacle->repulsive_force(closest_pt_on_segment, k_repel);
             }
         }
     }
@@ -321,6 +314,25 @@ std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
         Vector zero_velocity(2 * n_segments);
         return {zero_velocity, Vec3(0, 0, 0)};
     }
+}
+
+Vec3 VPFController::compute_repulsive_velocity_impl(
+    const Vec3& point
+) const {
+    Vec3 total_velocity_cartesian(0, 0, 0);
+
+    for (const auto& obstacle : obstacles) {
+        // Compute repulsive force
+        Vec3 repulsive_force = obstacle->repulsive_force(point, k_repel);
+
+        // Compute tangential field
+        Vec3 tangential_force = obstacle->tangential_field(point, target.position, k_tangential);
+
+        // Add both forces
+        total_velocity_cartesian = total_velocity_cartesian + repulsive_force + tangential_force;
+    }
+
+    return total_velocity_cartesian;
 }
 
 Vector VPFController::compute_limit_velocity_impl(
@@ -381,10 +393,10 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
     Vector angles_flat = angles.flatten();
 
     // Compute attractive velocity
-    auto [attract_joint_vel, attract_cart_vel] = compute_attractive_velocity_impl(angles_flat, current_ee_velocity);
+    auto [attract_joint_vel, attract_cart_vel] = compute_end_effector_velocity_impl(angles_flat, current_ee_velocity);
 
     // Compute repulsive velocity
-    auto [repel_joint_vel, repel_cart_vel] = compute_repulsive_velocity_impl(angles_flat, current_ee_velocity);
+    auto [repel_joint_vel, repel_cart_vel] = compute_closest_link_repulsive_velocity_impl(angles_flat);
 
     auto limit_joint_vel = compute_limit_velocity_impl(angles);
 
