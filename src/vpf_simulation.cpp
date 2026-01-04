@@ -1,4 +1,5 @@
 #include "vpf_simulation.h"
+#include "logger.h"
 #include <cmath>
 #include <stdexcept>
 #include <algorithm>
@@ -339,12 +340,25 @@ Vector VPFController::compute_limit_velocity_impl(
     const VPFJointAngles& angles
 ) const {
     Vector limit_joint_velocity(2 * n_segments);
+
+    // Log limits configuration
+    std::ostringstream limits_info;
+    limits_info << "thetaLimits.size()=" << angles.thetaLimits.size()
+                << ", theta.size()=" << angles.theta.size()
+                << ", phiLimits.size()=" << angles.phiLimits.size()
+                << ", phi.size()=" << angles.phi.size();
+    Logger::log(limits_info.str());
+    // print theta and phi angles
+    Logger::log_vector("Theta angles", angles.theta);
+    Logger::log_vector("Phi angles", angles.phi);
+
     if ( angles.thetaLimits.size() == angles.theta.size() ){
         for (int i = 0; i < n_segments; ++i) {
             double theta_i = angles.theta[i];
             double middle = (angles.thetaLimits[i].first + angles.thetaLimits[i].second) / 2.0;
             double range = (angles.thetaLimits[i].second - angles.thetaLimits[i].first) / 2.0;
-            double limit_velocity = -k_limit * (theta_i - middle) / (range + 1e-6);
+            double distance_from_middle = theta_i - middle;
+            double limit_velocity = -k_limit * distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
             limit_joint_velocity[i] = limit_velocity;
         }
     }
@@ -353,11 +367,15 @@ Vector VPFController::compute_limit_velocity_impl(
             double phi_i = angles.phi[i];
             double middle = (angles.phiLimits[i].first + angles.phiLimits[i].second) / 2.0;
             double range = (angles.phiLimits[i].second - angles.phiLimits[i].first) / 2.0;
-            double limit_velocity = -k_limit * (phi_i - middle) / (range + 1e-6);
+            double distance_from_middle = phi_i - middle;
+            double limit_velocity = -k_limit * distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
             limit_joint_velocity[n_segments + i] = limit_velocity;
         }
     }
-    
+
+    // Log limit_joint_velocity before null space projection
+    Logger::log_vector("limit_joint_velocity (before null space projection)", limit_joint_velocity);
+
     // Map velocities into null space of Jacobian
     Vector angles_flat = angles.flatten();
     Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
@@ -365,7 +383,16 @@ Vector VPFController::compute_limit_velocity_impl(
     Matrix identity = Matrix::identity(2 * n_segments);
     Matrix null_space_projector = identity - J_pinv * J_end;
 
-    return null_space_projector * limit_joint_velocity;
+    Vector result = null_space_projector * limit_joint_velocity;
+
+    // Log limit_joint_velocity after null space projection
+    Logger::log_vector("limit_joint_velocity (after null space projection)", result);
+
+    // Verify that result is in null space: J * result should be ~0
+    Vector cartesian_effect = J_end * result;
+    Logger::log_vector("J * limit_joint_vel (should be ~0)", cartesian_effect);
+
+    return result;
 }
 
 // Public methods
@@ -400,11 +427,18 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
 
     auto limit_joint_vel = compute_limit_velocity_impl(angles);
 
+    // Log all velocity components
+    Logger::log_vector("attract_joint_vel", attract_joint_vel);
+    Logger::log_vector("repel_joint_vel", repel_joint_vel);
+    Logger::log_vector("limit_joint_vel (final)", limit_joint_vel);
+
     // Combine joint velocities
     Vector total_joint_vel(2 * n_segments);
     for (int i = 0; i < 2 * n_segments; ++i) {
         total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i] + limit_joint_vel[i];
     }
+
+    Logger::log_vector("total_joint_vel", total_joint_vel);
 
     // Combine cartesian velocities
     Vec3 total_cart_vel = attract_cart_vel + repel_cart_vel;

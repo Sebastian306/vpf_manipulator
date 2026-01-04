@@ -8,7 +8,7 @@ import mujoco
 import mujoco.viewer
 from modular_arm import ModularArmSimulation
 from vpf_simulation import (
-    VPFController, VPFTarget,
+    VPFController, VPFTarget, Logger,
     VPFJointAngles_from_numpy, Vec3, Vector_from_numpy
 )
 from debug_visualizer import DebugVisualizer
@@ -108,8 +108,11 @@ def run_simulation():
     )
     vpf_controller.set_k_attract(ControlParams.K_ATTRACT)
     vpf_controller.set_k_repel(ControlParams.K_REPEL)
+    vpf_controller.set_k_tangential(ControlParams.K_TANGENTIAL)
     vpf_controller.set_k_damping(ControlParams.K_DAMPING)
     vpf_controller.set_k_limit(ControlParams.K_LIMIT)
+
+    Logger.enable()
 
     print(f"Segments: {ArmConfig.N_SEGMENTS}, DOF: {2*ArmConfig.N_SEGMENTS}")
     print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}, k_limit={ControlParams.K_LIMIT}\n")

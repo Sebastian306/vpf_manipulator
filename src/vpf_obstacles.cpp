@@ -168,9 +168,9 @@ Vec3 VPFSphereObstacle::tangential_field(const Vec3& point, const Vec3& goal, do
         return Vec3(0, 0, 0); // On Z axis (X=Y=0)
     }
 
-    double w_X = (2 * R * X * R_minus_Z * numerator_term) / (sqrt_term * denominator_term2);
-    double w_Y = (2 * R * Y * R_minus_Z * numerator_term) / (sqrt_term * denominator_term2);
-    double w_Z = (4 * sqrt_term * R_minus_Z * R_minus_Z * R_minus_Z * R_minus_Z) / (R * denominator_term2);
+    double w_X = -(2 * R * X * R_minus_Z * numerator_term) / (sqrt_term * denominator_term2);
+    double w_Y = -(2 * R * Y * R_minus_Z * numerator_term) / (sqrt_term * denominator_term2);
+    double w_Z = -(4 * sqrt_term * R_minus_Z * R_minus_Z * R_minus_Z * R_minus_Z) / (R * denominator_term2);
 
     // Transform result back to global coordinate system
     Vec3 result(

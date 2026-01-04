@@ -8,6 +8,7 @@ ext_modules = [
             "src/math_functions.cpp",
             "src/vpf_obstacles.cpp",
             "src/vpf_simulation.cpp",
+            "src/logger.cpp",
             "src/vpf_simulation_interfaces.cpp"
         ],
         include_dirs=["src"],

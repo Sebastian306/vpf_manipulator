@@ -22,8 +22,10 @@ class ArmConfig:
         (-3.14, 3.14),
         (-3.14, 3.14),
         (-3.14, 3.14),
+        (-3.14, 3.14),
     ]
     PHI_LIMITS = [
+        (-0.6, 0.6),
         (-0.6, 0.6),
         (-0.6, 0.6),
         (-0.6, 0.6),
@@ -31,10 +33,11 @@ class ArmConfig:
 
 class ControlParams:
     """VPF controller parameters"""
-    K_ATTRACT = 1.0
+    K_ATTRACT = 2.0
     K_REPEL = 0.015
     K_DAMPING = 0.5
-    K_LIMIT = 1000  # Joint limit avoidance gain
+    K_TANGENTIAL = 0.2
+    K_LIMIT = 1  # Joint limit avoidance gain
     MAX_VELOCITY = 2.0  # rad/s
 
 class Scenario:
@@ -93,14 +96,14 @@ class Scenario:
     # =============================================================================
 
     OBSTACLES = [
-        {'type': 'sphere', 'position': (0.4, 0.0, 1.2), 'radius': 0.2},
+        {'type': 'sphere', 'position': (0.4, 0.0, 0.8), 'radius': 0.2},
     ]
 
     # Initial target position
-    INITIAL_TARGET = (0.15, 0.00, 1.2)
+    INITIAL_TARGET = (0.15, 0.00, 0.8)
     # Waypoints with timing: [(time, position), ...]   
     WAYPOINTS = [
-        (10.0, (0.65, 0.00, 1.2)),
+        (10.0, (0.65, 0.00, 0.8)),
     ]
     # =============================================================================
 

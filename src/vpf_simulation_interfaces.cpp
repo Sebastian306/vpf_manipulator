@@ -2,6 +2,7 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include "vpf_simulation.h"
+#include "logger.h"
 
 namespace py = pybind11;
 
@@ -252,12 +253,14 @@ PYBIND11_MODULE(vpf_simulation, m) {
         // Setters
         .def("set_k_attract", &VPFController::set_k_attract, py::arg("k"))
         .def("set_k_repel", &VPFController::set_k_repel, py::arg("k"))
+        .def("set_k_tangential", &VPFController::set_k_tangential, py::arg("k"))
         .def("set_k_damping", &VPFController::set_k_damping, py::arg("k"))
         .def("set_k_limit", &VPFController::set_k_limit, py::arg("k"))
 
         // Getters
         .def("get_k_attract", &VPFController::get_k_attract)
         .def("get_k_repel", &VPFController::get_k_repel)
+        .def("get_k_tangential", &VPFController::get_k_tangential)
         .def("get_k_damping", &VPFController::get_k_damping)
         .def("get_k_limit", &VPFController::get_k_limit)
         .def("get_n_segments", &VPFController::get_n_segments)
@@ -287,6 +290,25 @@ PYBIND11_MODULE(vpf_simulation, m) {
             return "VPFController(n_segments=" + std::to_string(ctrl.get_n_segments()) +
                    ", segment_length=" + std::to_string(ctrl.get_segment_length()) + ")";
         });
+
+    // ========================================================================
+    // Logger class binding
+    // ========================================================================
+    py::class_<Logger>(m, "Logger")
+        .def_static("enable", &Logger::enable,
+                   "Enable logging (automatically creates log file with timestamp)")
+        .def_static("disable", &Logger::disable,
+                   "Disable logging and close log file")
+        .def_static("log", &Logger::log, py::arg("message"),
+                   "Log a message to the file")
+        .def_static("log_vector", &Logger::log_vector, py::arg("name"), py::arg("vec"),
+                   "Log a Vector to the file")
+        .def_static("log_vec3", &Logger::log_vec3, py::arg("name"), py::arg("vec"),
+                   "Log a Vec3 to the file")
+        .def_static("is_enabled", &Logger::is_enabled,
+                   "Check if logger is currently enabled")
+        .def_static("get_filename", &Logger::get_filename,
+                   "Get the current log filename");
 
     // ========================================================================
     // Additional module-level functions
