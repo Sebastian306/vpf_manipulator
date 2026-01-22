@@ -1,0 +1,57 @@
+# Default control parameters - used unless overridden in a specific scenario
+default_control_params:
+  k_attract: 2.0
+  k_repel: 0.015
+  k_damping: 0.5
+  k_tangential: 0.2
+  k_limit: 1.0
+  max_velocity: 2.0
+
+# Scene definitions
+scenarios:
+  # Current active scenario - sphere obstacle
+  sphere_passing:
+    name: "Sphere Passing"
+    description: "Pass around a single sphere obstacle"
+    initial_target: [0.15, 0.0, 0.8]
+    waypoints:
+      - time: 10.0
+        position: [0.65, 0.0, 0.8]
+    obstacles:
+      - type: sphere
+        position: [0.4, 0.0, 0.8]
+        radius: 0.2
+
+  # Multiple spheres scenario
+  multiple_spheres:
+    name: "Multiple Spheres"
+    description: "Navigate through multiple sphere obstacles"
+    initial_target: [0.7, 0.0, 1.8]
+    waypoints:
+      - time: 5.0
+        position: [0.0, -0.6, 1.2]
+      - time: 10.0
+        position: [-0.5, 0.8, 2.0]
+      - time: 20.0
+        position: [0.4, 0.6, 0.2]
+    obstacles:
+      - type: sphere
+        position: [0.5, 0.3, 1.0]
+        radius: 0.15
+      - type: sphere
+        position: [-0.3, 0.5, 1.2]
+        radius: 0.12
+      - type: sphere
+        position: [0.2, -0.4, 1.5]
+        radius: 0.1
+
+  # Box obstacle scenario
+  box_obstacle:
+    name: "Box Obstacle"
+    description: "Navigate around a box obstacle"
+    initial_target: [0.7, 0.0, 0.2]
+    obstacles:
+      - type: box
+        min_corner: [-0.4, -0.6, 0.0]
+        max_corner: [-0.2, 0.6, 1.0]
+

@@ -1,8 +1,13 @@
 """
 Scenario configuration for VPF Robot Arm Simulation
 Defines obstacles, targets, arm parameters, and control parameters
+
+Scenarios are loaded from scenarios.yaml file
+Use load_scenario(name) to switch between scenarios
 """
 
+import yaml
+import os
 from vpf_simulation import Vec3
 
 class ArmConfig:
@@ -32,80 +37,33 @@ class ArmConfig:
     ]
 
 class ControlParams:
-    """VPF controller parameters"""
-    K_ATTRACT = 2.0
-    K_REPEL = 0.015
-    K_DAMPING = 0.5
-    K_TANGENTIAL = 0.2
-    K_LIMIT = 1  # Joint limit avoidance gain
-    MAX_VELOCITY = 2.0  # rad/s
+    """VPF controller parameters - loaded from scenarios.yaml"""
+    K_ATTRACT = None
+    K_REPEL = None
+    K_DAMPING = None
+    K_TANGENTIAL = None
+    K_LIMIT = None
+    MAX_VELOCITY = None
 
 class Scenario:
-    """Define obstacles, targets, and waypoints for the scenario"""
+    """Define obstacles, targets, and waypoints for the scenario
+
+    These values are populated by load_scenario() from scenarios.yaml
+    """
+    # Current scenario name
+    NAME = "sphere_passing"
+    DESCRIPTION = ""
 
     # Obstacles: list of dictionaries with type-specific parameters
     # Sphere: {'type': 'sphere', 'position': (x, y, z), 'radius': r}
     # Box: {'type': 'box', 'min_corner': (x, y, z), 'max_corner': (x, y, z)}
-    
-    # =============================================================================
-    # OBSTACLES = [
-    #     {'type': 'sphere', 'position': (0.5, 0.3, 1.0), 'radius': 0.15},
-    #     {'type': 'sphere', 'position': (-0.3, 0.5, 1.2), 'radius': 0.12},
-    #     {'type': 'sphere', 'position': (0.2, -0.4, 1.5), 'radius': 0.1},
-    # ]
+    OBSTACLES = []
 
-    
-    # # Initial target position
-    # INITIAL_TARGET = (0.7, 0.0, 1.8)
-    # # Waypoints with timing: [(time, position), ...]
-    # WAYPOINTS = [
-    #     (5.0, (0.0, -0.6, 1.2)),
-    #     (10.0, (-0.5, 0.8, 2.0)),
-    #     (20.0, (0.4, 0.6, 0.2))
-    # ]
+    # Initial target position (required)
+    INITIAL_TARGET = (0.0, 0.0, 1.0)
 
-    # =============================================================================
-
-
-    # OBSTACLES = [
-    #     {'type': 'box', 'min_corner': (-0.4, -0.6, 0), 'max_corner': (-0.2, 0.6, 1.0)},
-    # ]
-
-
-    # # Initial target position
-    # INITIAL_TARGET = (0.7, 0.0, 0.2)
-    # # INITIAL_TARGET = (-1, 0.0, 1)
-
-    # # Waypoints with timing: [(time, position), ...]
-    # WAYPOINTS = [
-    #     # (10.0, (-0.7, 0.0, 0.6)),
-    #     # (20.0, (0.5, 0.5, 0.5)),
-    # ]
-
-    
-
-    # # # Initial target position
-    # # INITIAL_TARGET = (0.7, 0.0, 0.2)
-    # # # Waypoints with timing: [(time, position), ...]
-    # # WAYPOINTS = [
-    # #     (5.0, (-0.7, 0.0, 0.2)),
-    # #     (10.0, (-0.5, 0.8, 2.0)),
-    # #     (20.0, (0.4, 0.6, 0.2))
-    # # ]
-
-    # =============================================================================
-
-    OBSTACLES = [
-        {'type': 'sphere', 'position': (0.4, 0.0, 0.8), 'radius': 0.2},
-    ]
-
-    # Initial target position
-    INITIAL_TARGET = (0.15, 0.00, 0.8)
-    # Waypoints with timing: [(time, position), ...]   
-    WAYPOINTS = [
-        (10.0, (0.65, 0.00, 0.8)),
-    ]
-    # =============================================================================
+    # Waypoints with timing: [(time, position), ...] (optional)
+    WAYPOINTS = []
 
     # Visualization colors
     OBSTACLE_COLOR = (0.8, 0.1, 0.1, 0.7)
@@ -124,6 +82,94 @@ class DebugConfig:
     CAMERA_AZIMUTH = 45
     CAMERA_ELEVATION = -20
 
+
+# =============================================================================
+# Scenario Loading
+# =============================================================================
+
+def _load_yaml_config():
+    """Load scenarios configuration from YAML file"""
+    config_path = os.path.join(os.path.dirname(__file__), 'scenarios.yaml')
+    with open(config_path, 'r') as f:
+        return yaml.safe_load(f)
+
+
+def load_scenario(scenario_name):
+    """Load a scenario by name from scenarios.yaml
+
+    Args:
+        scenario_name: Name of the scenario to load (must match key in scenarios.yaml)
+
+    Raises:
+        KeyError: If scenario name not found
+        ValueError: If scenario is missing required fields
+    """
+    config = _load_yaml_config()
+
+    # Check if scenario exists
+    if scenario_name not in config['scenarios']:
+        available = ', '.join(config['scenarios'].keys())
+        raise KeyError(f"Scenario '{scenario_name}' not found. Available scenarios: {available}")
+
+    scenario_data = config['scenarios'][scenario_name]
+
+    # Validate required fields
+    if 'initial_target' not in scenario_data:
+        raise ValueError(f"Scenario '{scenario_name}' is missing required field 'initial_target'")
+
+    # Update Scenario class
+    Scenario.NAME = scenario_name
+    Scenario.DESCRIPTION = scenario_data.get('description', '')
+    Scenario.INITIAL_TARGET = tuple(scenario_data['initial_target'])
+
+    # Load waypoints (optional)
+    Scenario.WAYPOINTS = []
+    if 'waypoints' in scenario_data:
+        for wp in scenario_data['waypoints']:
+            Scenario.WAYPOINTS.append((wp['time'], tuple(wp['position'])))
+
+    # Load obstacles (optional)
+    Scenario.OBSTACLES = []
+    if 'obstacles' in scenario_data:
+        for obs in scenario_data['obstacles']:
+            if obs['type'] == 'sphere':
+                Scenario.OBSTACLES.append({
+                    'type': 'sphere',
+                    'position': tuple(obs['position']),
+                    'radius': obs['radius']
+                })
+            elif obs['type'] == 'box':
+                Scenario.OBSTACLES.append({
+                    'type': 'box',
+                    'min_corner': tuple(obs['min_corner']),
+                    'max_corner': tuple(obs['max_corner'])
+                })
+
+    # Update ControlParams from defaults + overrides
+    default_params = config.get('default_control_params', {})
+    scenario_params = scenario_data.get('control_params', {})
+
+    # Merge: defaults first, then scenario overrides
+    params = {**default_params, **scenario_params}
+
+    # Update ControlParams class - all parameters are required in YAML
+    ControlParams.K_ATTRACT = params['k_attract']
+    ControlParams.K_REPEL = params['k_repel']
+    ControlParams.K_DAMPING = params['k_damping']
+    ControlParams.K_TANGENTIAL = params['k_tangential']
+    ControlParams.K_LIMIT = params['k_limit']
+    ControlParams.MAX_VELOCITY = params['max_velocity']
+
+    print(f"Loaded scenario: '{Scenario.NAME}' - {Scenario.DESCRIPTION}")
+
+
+def list_scenarios():
+    """List all available scenarios"""
+    config = _load_yaml_config()
+    print("Available scenarios:")
+    for name, data in config['scenarios'].items():
+        desc = data.get('description', 'No description')
+        print(f"  - {name}: {desc}")
 
 
 def get_obstacles_for_mujoco():
@@ -174,3 +220,6 @@ def get_current_target(time):
             break
 
     return current_target
+
+# Load default scenario on module import
+load_scenario('sphere_passing')

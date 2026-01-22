@@ -50,6 +50,7 @@ public:
     Matrix operator-(const Matrix& other) const;
     Matrix operator*(double scalar) const;
     Matrix operator/(double scalar) const;
+    Vector operator*(const Vector& v) const;
 
     static Matrix identity(int size);
 };

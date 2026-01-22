@@ -126,6 +126,21 @@ Matrix Matrix::operator/(double scalar) const {
     return result;
 }
 
+Vector Matrix::operator*(const Vector& v) const {
+    if (cols_ != v.size()) {
+        throw std::runtime_error("Matrix and Vector sizes do not match for multiplication");
+    }
+    Vector result(rows_);
+    for (int i = 0; i < rows_; ++i) {
+        double sum = 0;
+        for (int j = 0; j < cols_; ++j) {
+            sum += (*this)(i, j) * v[j];
+        }
+        result[i] = sum;
+    }
+    return result;
+}
+
 Matrix Matrix::transpose() const {
     Matrix result(cols_, rows_);
     for (int i = 0; i < rows_; ++i) {
@@ -236,7 +251,7 @@ Matrix inverse_gauss_jordan(const Matrix& A) {
 }
 
 Matrix pseudoinverse_damped(const Matrix& J, double lambda) {
-    // J^T * (J*J^T + λI)^(-1)
+    // J^T * (J*J^T + lambdaI)^(-1)
 
     Matrix JT = J.transpose();
     Matrix JJT = J * JT;
@@ -246,9 +261,24 @@ Matrix pseudoinverse_damped(const Matrix& J, double lambda) {
     for (int i = 0; i < m; ++i) {
         JJT(i, i) += lambda;
     }
-
-    // Odwrotność małej macierzy m×m (tutaj Gauss-Jordan)
     Matrix inv = inverse_gauss_jordan(JJT);
 
     return JT * inv;
+}
+
+Matrix pseudoinverse_with_constraints(Vector v, const Matrix& J
+    , double lambda, double mu, const Vector& q_diff, double delta_t) {
+    // min(||Jq' - v||^2 + lambda||q'||^2 + mu||q + delta_t q' - q_med||^2)
+    // q' = (J^T J + (lambda + mu delta_t^2)I)^(-1) (J^T v + mu delta_t (q - q_med))
+    // where q_diff = (q - q_med)
+    Matrix JT = J.transpose();
+    Matrix JJT = J * JT;
+
+    int m = J.rows();
+    for (int i = 0; i < m; ++i) {
+        JJT(i, i) += lambda + mu * delta_t * delta_t;
+    }
+    Matrix inv = inverse_gauss_jordan(JJT);
+
+    return inv * (JT * v + (q_diff) * mu * delta_t);
 }
