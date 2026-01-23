@@ -111,11 +111,14 @@ def run_simulation():
     vpf_controller.set_k_tangential(ControlParams.K_TANGENTIAL)
     vpf_controller.set_k_damping(ControlParams.K_DAMPING)
     vpf_controller.set_k_limit(ControlParams.K_LIMIT)
+    vpf_controller.set_lambda(ControlParams.LAMBDA)
+    vpf_controller.set_mu(ControlParams.MU)
+    vpf_controller.set_delta_t(ControlParams.DELTA_T)
 
     Logger.enable()
 
     print(f"Segments: {ArmConfig.N_SEGMENTS}, DOF: {2*ArmConfig.N_SEGMENTS}")
-    print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}, k_limit={ControlParams.K_LIMIT}\n")
+    print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}, k_limit={ControlParams.K_LIMIT}, max_velocity={ControlParams.MAX_VELOCITY}, lambda={ControlParams.LAMBDA}, mu={ControlParams.MU}, delta_t={ControlParams.DELTA_T}")
 
     # Run simulation with viewer
     with mujoco.viewer.launch_passive(sim.model, sim.data) as viewer:

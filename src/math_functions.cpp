@@ -2,6 +2,7 @@
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
+#include <iostream>
 
 // Vec3 implementations
 Vec3 Vec3::operator+(const Vec3& other) const {
@@ -52,6 +53,13 @@ Vector Vector::operator+(const Vector& other) const {
         result[i] = data[i] + other[i];
     }
     return result;
+}
+
+Vector Vector::operator-(const Vector& other) const {
+    if (size() != other.size()) {
+        throw std::runtime_error("Vector sizes do not match for subtraction");
+    }
+    return (*this) + (other * -1.0);
 }
 
 Vector Vector::operator*(double scalar) const {
@@ -122,21 +130,6 @@ Matrix Matrix::operator/(double scalar) const {
         for (int j = 0; j < cols_; ++j) {
             result(i, j) = (*this)(i, j) / scalar;
         }
-    }
-    return result;
-}
-
-Vector Matrix::operator*(const Vector& v) const {
-    if (cols_ != v.size()) {
-        throw std::runtime_error("Matrix and Vector sizes do not match for multiplication");
-    }
-    Vector result(rows_);
-    for (int i = 0; i < rows_; ++i) {
-        double sum = 0;
-        for (int j = 0; j < cols_; ++j) {
-            sum += (*this)(i, j) * v[j];
-        }
-        result[i] = sum;
     }
     return result;
 }
@@ -266,19 +259,20 @@ Matrix pseudoinverse_damped(const Matrix& J, double lambda) {
     return JT * inv;
 }
 
-Matrix pseudoinverse_with_constraints(Vector v, const Matrix& J
+Vector pseudoinverse_with_constraints(Vector v, const Matrix& J
     , double lambda, double mu, const Vector& q_diff, double delta_t) {
     // min(||Jq' - v||^2 + lambda||q'||^2 + mu||q + delta_t q' - q_med||^2)
     // q' = (J^T J + (lambda + mu delta_t^2)I)^(-1) (J^T v + mu delta_t (q - q_med))
     // where q_diff = (q - q_med)
     Matrix JT = J.transpose();
-    Matrix JJT = J * JT;
-
-    int m = J.rows();
-    for (int i = 0; i < m; ++i) {
-        JJT(i, i) += lambda + mu * delta_t * delta_t;
+    Matrix JTJ = JT * J;
+    int n = J.cols();
+    for (int i = 0; i < n; ++i) {
+        JTJ(i, i) += lambda + mu * delta_t * delta_t;
     }
-    Matrix inv = inverse_gauss_jordan(JJT);
+    Matrix inv = inverse_gauss_jordan(JTJ);
+    Vector q = inv * (JT * v - (q_diff) * mu * delta_t);
 
-    return inv * (JT * v + (q_diff) * mu * delta_t);
+    return q;
+    // return pseudoinverse_damped(J, lambda) * v;
 }

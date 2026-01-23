@@ -256,6 +256,9 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("set_k_tangential", &VPFController::set_k_tangential, py::arg("k"))
         .def("set_k_damping", &VPFController::set_k_damping, py::arg("k"))
         .def("set_k_limit", &VPFController::set_k_limit, py::arg("k"))
+        .def("set_lambda", &VPFController::set_lambda, py::arg("l"))
+        .def("set_mu", &VPFController::set_mu, py::arg("m"))
+        .def("set_delta_t", &VPFController::set_delta_t, py::arg("dt"))
 
         // Getters
         .def("get_k_attract", &VPFController::get_k_attract)
@@ -263,6 +266,9 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("get_k_tangential", &VPFController::get_k_tangential)
         .def("get_k_damping", &VPFController::get_k_damping)
         .def("get_k_limit", &VPFController::get_k_limit)
+        .def("get_lambda", &VPFController::get_lambda)
+        .def("get_mu", &VPFController::get_mu)
+        .def("get_delta_t", &VPFController::get_delta_t)
         .def("get_n_segments", &VPFController::get_n_segments)
         .def("get_segment_length", &VPFController::get_segment_length)
         .def("get_starting_point", &VPFController::get_starting_point)

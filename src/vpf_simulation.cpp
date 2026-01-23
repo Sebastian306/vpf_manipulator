@@ -113,7 +113,10 @@ VPFController::VPFController(
       k_repel(1.0),
       k_tangential(0.0),
       k_damping(0.5),
-      k_limit(1.0)
+      k_limit(1.0),
+      lambda(0.01),
+      mu(0.0),
+      delta_t(0.01)
 {}
 
 // Forward kinematics implementation
@@ -241,9 +244,6 @@ std::pair<Vector, Vec3> VPFController::compute_end_effector_velocity_impl(
     // Compute Jacobian for end-effector
     Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
 
-    // Compute pseudoinverse
-    Matrix J_pinv = pseudoinverse_damped(J_end, 0.01);
-
     // Convert Vec3 to Vector for multiplication
     Vector cart_vel_vector(3);
     cart_vel_vector[0] = velocity_cartesian.x;
@@ -251,7 +251,10 @@ std::pair<Vector, Vec3> VPFController::compute_end_effector_velocity_impl(
     cart_vel_vector[2] = velocity_cartesian.z;
 
     // Compute joint velocities
-    Vector joint_velocity = J_pinv * cart_vel_vector;
+    Vector joint_velocity = pseudoinverse_with_constraints(
+        cart_vel_vector, J_end, lambda, mu,
+        Vector(2 * n_segments), delta_t
+    );
 
     return {joint_velocity, velocity_cartesian};
 }
@@ -297,9 +300,6 @@ std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_i
         double point_length = closest_t * segment_length;
         Matrix J_segment = compute_jacobian_for_link(angles_flat, closest_segment, point_length);
 
-        // Compute pseudoinverse
-        Matrix J_pinv = pseudoinverse_damped(J_segment, 0.01);
-
         // Convert Vec3 to Vector for multiplication
         Vector cart_vel_vector(3);
         cart_vel_vector[0] = repulsive_velocity_cartesian.x;
@@ -307,7 +307,10 @@ std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_i
         cart_vel_vector[2] = repulsive_velocity_cartesian.z;
 
         // Compute joint velocities
-        Vector joint_velocity = J_pinv * cart_vel_vector;
+        Vector joint_velocity = pseudoinverse_with_constraints(
+            cart_vel_vector, J_segment, lambda, mu,
+            Vector(2 * n_segments), delta_t
+        );
 
         return {joint_velocity, repulsive_velocity_cartesian};
     } else {

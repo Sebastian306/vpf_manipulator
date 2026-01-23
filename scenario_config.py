@@ -44,6 +44,9 @@ class ControlParams:
     K_TANGENTIAL = None
     K_LIMIT = None
     MAX_VELOCITY = None
+    LAMBDA = None
+    MU = None
+    DELTA_T = None
 
 class Scenario:
     """Define obstacles, targets, and waypoints for the scenario
@@ -151,14 +154,11 @@ def load_scenario(scenario_name):
 
     # Merge: defaults first, then scenario overrides
     params = {**default_params, **scenario_params}
+    ControlParams.PARAMS = params
 
-    # Update ControlParams class - all parameters are required in YAML
-    ControlParams.K_ATTRACT = params['k_attract']
-    ControlParams.K_REPEL = params['k_repel']
-    ControlParams.K_DAMPING = params['k_damping']
-    ControlParams.K_TANGENTIAL = params['k_tangential']
-    ControlParams.K_LIMIT = params['k_limit']
-    ControlParams.MAX_VELOCITY = params['max_velocity']
+    # Auto-set all params as uppercase attributes (k_attract -> K_ATTRACT)
+    for key, value in params.items():
+        setattr(ControlParams, key.upper(), value)
 
     print(f"Loaded scenario: '{Scenario.NAME}' - {Scenario.DESCRIPTION}")
 
@@ -222,4 +222,5 @@ def get_current_target(time):
     return current_target
 
 # Load default scenario on module import
-load_scenario('sphere_passing')
+load_scenario('box_obstacle')
+print('ControlParams parameters:', ControlParams.PARAMS)
