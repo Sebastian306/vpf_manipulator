@@ -1,14 +1,16 @@
 # Default control parameters - used unless overridden in a specific scenario
 default_control_params:
-  k_attract: 2.0
-  k_repel: 0.02
-  k_damping: 0.5
-  k_tangential: 0.2
-  k_limit: 0
-  max_velocity: 4.0
-  lambda: 0.01
-  mu: 20
-  delta_t: 0.1
+  k_attract: 2.0 # Attraction gain towards the target
+  k_repel: 0.02 # Repulsion gain from obstacles
+  k_damping: 0.5 # Damping gain to smooth out motion
+  k_tangential: 0.2 # Tangential gain to encourage sliding around obstacles
+  k_limit: 0 # Limit gain for external limit velocities (jacobian null space)
+  k_curve: 20.0 # Gain for integral curve gradient, added as external velocity in jacobian null space
+  k_single_avoid: 1.0 # Gain for single obstacle avoidance, that uses repulsive and tangencial force for obstacle closest to robot
+  max_velocity: 4.0 # Maximum velocity magnitude for the robot
+  lambda: 0.01 # Damping factor for Jacobian pseudoinverse calculation
+  mu: 22 # Parametr for jacobian pseudoinverse for limit avoidance part
+  delta_t: 0.1 # Parameter for jacobian pseudoinverse for limit avoidance part
 
 # Scene definitions
 scenarios:
@@ -48,6 +50,33 @@ scenarios:
         position: [0.2, -0.4, 1.5]
         radius: 0.1
 
+  # Multiple spheres scenario - with only integral curve gradient for obstacle avoidance
+  multiple_spheres_integral_curve:
+    name: "Multiple Spheres - Integral Curve"
+    description: "Navigate through multiple sphere obstacles using only integral curve gradient"
+    initial_target: [0.7, 0.0, 1.8]
+    waypoints:
+      - time: 5.0
+        position: [0.0, -0.6, 1.2]
+      - time: 10.0
+        position: [-0.5, 0.8, 1.5]
+      - time: 15.0
+        position: [0.4, 0.6, 0.2]
+    obstacles:
+      - type: sphere
+        position: [0.5, 0.3, 1.0]
+        radius: 0.15
+      - type: sphere
+        position: [-0.3, 0.5, 1.2]
+        radius: 0.12
+      - type: sphere
+        position: [0.2, -0.4, 1.5]
+        radius: 0.1
+    control_params:
+      k_single_avoid: 0.0
+      k_curve: 2.0
+      k_tangential: 0.4
+
 
   # Multiple spheres scenario - new pseudo inversion
   multiple_spheres_old_limit:
@@ -82,8 +111,12 @@ scenarios:
     description: "Navigate around a box obstacle"
     initial_target: [0.7, 0.0, 0.2]
     waypoints:
-      - time: 10.0
-        position: [-0.7, 0.0, 0.5]
+      - time: 6.0
+        position: [-0.7, 0.2, 0.5]
+      - time: 13.0
+        position: [-0.1, 0, 3]
+      - time: 17.0
+        position: [-0.7, 0.2, 0.5]
     obstacles:
       - type: box
         min_corner: [-0.4, -0.6, 0.0]
@@ -95,14 +128,19 @@ scenarios:
     description: "Navigate around a box obstacle"
     initial_target: [0.7, 0.0, 0.2]
     waypoints:
-      - time: 10.0
-        position: [-0.7, 0.0, 0.5]
+      - time: 6.0
+        position: [-0.7, 0.2, 0.5]
+      - time: 13.0
+        position: [-0.1, 0, 3]
+      - time: 17.0
+        position: [-0.7, 0.2, 0.5]
     obstacles:
       - type: box
         min_corner: [-0.4, -0.6, 0.0]
         max_corner: [-0.2, 0.6, 1.0]
     control_params:
-      k_limit: 30
+      k_limit: 3
+      k_repel: 0.01
       mu: 0
       delta_t: 0
   

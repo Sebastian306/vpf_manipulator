@@ -52,6 +52,8 @@ private:
     double k_tangential;
     double k_damping;
     double k_limit;
+    double k_curve;
+    double k_single_avoid;
     double lambda;
     double mu;
     double delta_t;
@@ -80,6 +82,9 @@ private:
     Vector compute_limit_velocity_impl(
         const VPFJointAngles& angles
     ) const;
+    Vector compute_integral_curves_velocity_impl(
+        const VPFJointAngles& angles
+    ) const;
 
 public:
     VPFController(
@@ -97,6 +102,8 @@ public:
     void set_k_tangential(double k) { k_tangential = k; }
     void set_k_damping(double k) { k_damping = k; }
     void set_k_limit(double k) { k_limit = k; }
+    void set_k_curve(double k) { k_curve = k; }
+    void set_k_single_avoid(double k) { k_single_avoid = k; }
     void set_lambda(double l) { lambda = l; }
     void set_mu(double m) { mu = m; }
     void set_delta_t(double dt) { delta_t = dt; }
@@ -107,6 +114,8 @@ public:
     double get_k_tangential() const { return k_tangential; }
     double get_k_damping() const { return k_damping; }
     double get_k_limit() const { return k_limit; }
+    double get_k_curve() const { return k_curve; }
+    double get_k_single_avoid() const { return k_single_avoid; }
     double get_lambda() const { return lambda; }
     double get_mu() const { return mu; }
     double get_delta_t() const { return delta_t; }

@@ -2,6 +2,7 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include "vpf_simulation.h"
+#include "integral_curves.h"
 #include "logger.h"
 
 namespace py = pybind11;
@@ -256,6 +257,8 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("set_k_tangential", &VPFController::set_k_tangential, py::arg("k"))
         .def("set_k_damping", &VPFController::set_k_damping, py::arg("k"))
         .def("set_k_limit", &VPFController::set_k_limit, py::arg("k"))
+        .def("set_k_curve", &VPFController::set_k_curve, py::arg("k"))
+        .def("set_k_single_avoid", &VPFController::set_k_single_avoid, py::arg("k"))
         .def("set_lambda", &VPFController::set_lambda, py::arg("l"))
         .def("set_mu", &VPFController::set_mu, py::arg("m"))
         .def("set_delta_t", &VPFController::set_delta_t, py::arg("dt"))
@@ -266,6 +269,8 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("get_k_tangential", &VPFController::get_k_tangential)
         .def("get_k_damping", &VPFController::get_k_damping)
         .def("get_k_limit", &VPFController::get_k_limit)
+        .def("get_k_curve", &VPFController::get_k_curve)
+        .def("get_k_single_avoid", &VPFController::get_k_single_avoid)
         .def("get_lambda", &VPFController::get_lambda)
         .def("get_mu", &VPFController::get_mu)
         .def("get_delta_t", &VPFController::get_delta_t)

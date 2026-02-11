@@ -111,6 +111,8 @@ def run_simulation():
     vpf_controller.set_k_tangential(ControlParams.K_TANGENTIAL)
     vpf_controller.set_k_damping(ControlParams.K_DAMPING)
     vpf_controller.set_k_limit(ControlParams.K_LIMIT)
+    vpf_controller.set_k_curve(ControlParams.K_CURVE)
+    vpf_controller.set_k_single_avoid(ControlParams.K_SINGLE_AVOID)
     vpf_controller.set_lambda(ControlParams.LAMBDA)
     vpf_controller.set_mu(ControlParams.MU)
     vpf_controller.set_delta_t(ControlParams.DELTA_T)

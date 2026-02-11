@@ -43,6 +43,8 @@ class ControlParams:
     K_DAMPING = None
     K_TANGENTIAL = None
     K_LIMIT = None
+    K_CURVE = None
+    K_SINGLE_AVOID = None
     MAX_VELOCITY = None
     LAMBDA = None
     MU = None
@@ -222,5 +224,5 @@ def get_current_target(time):
     return current_target
 
 # Load default scenario on module import
-load_scenario('box_obstacle')
+load_scenario('multiple_spheres_integral_curve')
 print('ControlParams parameters:', ControlParams.PARAMS)

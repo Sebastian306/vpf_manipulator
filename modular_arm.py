@@ -141,7 +141,7 @@ class ModularArmSimulation:
         ET.SubElement(base, 'geom', {
             'name': 'base_geom',
             'type': 'cylinder',
-            'size': '0.15 0.1',
+            'size': '0.08 0.05',
             'rgba': '0.3 0.3 0.3 1',
             'mass': '5'
         })

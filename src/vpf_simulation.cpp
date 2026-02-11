@@ -114,6 +114,8 @@ VPFController::VPFController(
       k_tangential(0.0),
       k_damping(0.5),
       k_limit(1.0),
+      k_curve(0.0),
+      k_single_avoid(1.0),
       lambda(0.01),
       mu(0.0),
       delta_t(0.01)
@@ -272,7 +274,7 @@ std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_i
 
     for (const auto& obstacle : obstacles) {
         // For each segment (line between consecutive joints)
-        for (int i = 0; i < n_segments; ++i) {
+        for (int i = 1; i < n_segments; ++i) {
             Vec3 seg_start = (i == 0) ? starting_point : positions[i - 1];
             Vec3 seg_end = positions[i];
 
@@ -290,7 +292,7 @@ std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_i
                 closest_point_on_segment = closest_pt_on_segment;
 
                 // Compute repulsive force using obstacle's method
-                repulsive_velocity_cartesian = obstacle->repulsive_force(closest_pt_on_segment, k_repel);
+                repulsive_velocity_cartesian = obstacle->repulsive_force(closest_pt_on_segment, k_repel) * k_single_avoid;
             }
         }
     }
@@ -429,16 +431,18 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
     auto [repel_joint_vel, repel_cart_vel] = compute_closest_link_repulsive_velocity_impl(angles_flat);
 
     auto limit_joint_vel = compute_limit_velocity_impl(angles);
+    auto curve_joint_vel = compute_integral_curves_velocity_impl(angles);
 
     // Log all velocity components
     Logger::log_vector("attract_joint_vel", attract_joint_vel);
     Logger::log_vector("repel_joint_vel", repel_joint_vel);
     Logger::log_vector("limit_joint_vel (final)", limit_joint_vel);
+    Logger::log_vector("curve_joint_vel", curve_joint_vel);
 
     // Combine joint velocities
     Vector total_joint_vel(2 * n_segments);
     for (int i = 0; i < 2 * n_segments; ++i) {
-        total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i] + limit_joint_vel[i];
+        total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i] + limit_joint_vel[i] + curve_joint_vel[i];
     }
 
     Logger::log_vector("total_joint_vel", total_joint_vel);
