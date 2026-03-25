@@ -5,15 +5,23 @@ Handles debug markers, arrows, and visual feedback
 
 import numpy as np
 import mujoco
+from collections import deque
 from xml.etree import ElementTree as ET
 
 
 class DebugVisualizer:
     """Handles debug visualization elements (markers, arrows)"""
 
-    def __init__(self, sim, enabled=True):
+    def __init__(self, sim, enabled=True, show_ee_trail=True, trail_max_length=1000,
+                 trail_sample_interval=10, trail_width=2.0, trail_color=(1.0, 0.5, 0.0, 0.8)):
         self.sim = sim
         self.enabled = enabled
+        self.show_ee_trail = show_ee_trail
+        self.trail_sample_interval = trail_sample_interval
+        self.trail_width = trail_width
+        self.trail_color = np.array(trail_color, dtype=np.float32)
+        self.ee_trail = deque(maxlen=trail_max_length)
+        self._trail_step = 0
         if not enabled:
             return
         self._setup_markers()
@@ -55,10 +63,37 @@ class DebugVisualizer:
         """Update all debug visualizations"""
         if not self.enabled:
             return
+        if self.show_ee_trail:
+            self._trail_step += 1
+            if self._trail_step >= self.trail_sample_interval:
+                self.ee_trail.append(np.array(ee_pos, dtype=np.float64))
+                self._trail_step = 0
         self._update_markers(vpf_controller, angles)
         self._update_arrow('velocity_arrow', ee_pos, desired_vel)
         self._update_arrow('actual_velocity_arrow', ee_pos, actual_vel)
         self._update_arrow('true_velocity_arrow', ee_pos, true_vel)
+
+    def draw_trail(self, viewer):
+        """Draw EE trail as line segments in viewer.user_scn. Call after viewer.sync()."""
+        if not self.enabled or not self.show_ee_trail or len(self.ee_trail) < 2:
+            return
+        scn = viewer.user_scn
+        scn.ngeom = 0
+        trail = list(self.ee_trail)
+        for i in range(len(trail) - 1):
+            if scn.ngeom >= scn.maxgeom:
+                break
+            g = scn.geoms[scn.ngeom]
+            mujoco.mjv_initGeom(
+                g, mujoco.mjtGeom.mjGEOM_LINE,
+                np.zeros(3), np.zeros(3), np.eye(3).flatten(),
+                self.trail_color
+            )
+            mujoco.mjv_connector(
+                g, mujoco.mjtGeom.mjGEOM_LINE,
+                self.trail_width, trail[i], trail[i + 1]
+            )
+            scn.ngeom += 1
 
     def _update_markers(self, vpf_controller, angles):
         """Update VPF position markers"""

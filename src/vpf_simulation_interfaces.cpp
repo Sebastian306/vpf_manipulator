@@ -114,7 +114,10 @@ PYBIND11_MODULE(vpf_simulation, m) {
         })
         .def("__len__", &Vector::size)
         .def("__add__", &Vector::operator+)
-        .def("__mul__", &Vector::operator*)
+        .def("__mul__", py::overload_cast<double>(&Vector::operator*, py::const_),
+             "Vector-Vector multiplication")
+        .def("__mul__", py::overload_cast<const Vector&>(&Vector::operator*, py::const_),
+             "Vector-Number multiplication")
         .def("norm", &Vector::norm, "Compute Euclidean norm")
         .def("to_numpy", &vector_to_numpy, "Convert to numpy array")
         .def("__repr__", [](const Vector& v) {
@@ -166,6 +169,28 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def(py::init<double, double, double, double>(),
              py::arg("x"), py::arg("y"), py::arg("z"), py::arg("radius"),
              "Constructor for VPFSphereObstacle with coordinates")
+        .def("repulsive_force",
+             [](const VPFSphereObstacle& obs, py::object point_obj, double k_repel) {
+                 Vec3 point = tuple_to_vec3(point_obj);
+                 return vec3_to_tuple(obs.repulsive_force(point, k_repel));
+             },
+             py::arg("point"), py::arg("k_repel") = 1.0,
+             "Compute repulsive force at a 3D point (tuple/list [x,y,z]). Returns (fx, fy, fz).")
+        .def("tangential_field",
+             [](const VPFSphereObstacle& obs, py::object point_obj, py::object goal_obj, double k_tang) {
+                 Vec3 point = tuple_to_vec3(point_obj);
+                 Vec3 goal  = tuple_to_vec3(goal_obj);
+                 return vec3_to_tuple(obs.tangential_field(point, goal, k_tang));
+             },
+             py::arg("point"), py::arg("goal"), py::arg("k_tang") = 1.0,
+             "Compute tangential field at a 3D point toward goal. Returns (fx, fy, fz).")
+        .def("closest_point",
+             [](const VPFSphereObstacle& obs, py::object point_obj) {
+                 Vec3 point = tuple_to_vec3(point_obj);
+                 return vec3_to_tuple(obs.closest_point(point));
+             },
+             py::arg("point"),
+             "Closest point on sphere surface to given point. Returns (x, y, z).")
         .def("__repr__", [](const VPFSphereObstacle& obs) {
             return "VPFSphereObstacle(position=(...), radius=...)";
         });
@@ -256,24 +281,24 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("set_k_repel", &VPFController::set_k_repel, py::arg("k"))
         .def("set_k_tangential", &VPFController::set_k_tangential, py::arg("k"))
         .def("set_k_damping", &VPFController::set_k_damping, py::arg("k"))
-        .def("set_k_limit", &VPFController::set_k_limit, py::arg("k"))
-        .def("set_k_curve", &VPFController::set_k_curve, py::arg("k"))
         .def("set_k_single_avoid", &VPFController::set_k_single_avoid, py::arg("k"))
         .def("set_lambda", &VPFController::set_lambda, py::arg("l"))
         .def("set_mu", &VPFController::set_mu, py::arg("m"))
         .def("set_delta_t", &VPFController::set_delta_t, py::arg("dt"))
+        .def("set_nu", &VPFController::set_nu, py::arg("n"))
+        .def("set_kappa", &VPFController::set_kappa, py::arg("kappa"))
 
         // Getters
         .def("get_k_attract", &VPFController::get_k_attract)
         .def("get_k_repel", &VPFController::get_k_repel)
         .def("get_k_tangential", &VPFController::get_k_tangential)
         .def("get_k_damping", &VPFController::get_k_damping)
-        .def("get_k_limit", &VPFController::get_k_limit)
-        .def("get_k_curve", &VPFController::get_k_curve)
         .def("get_k_single_avoid", &VPFController::get_k_single_avoid)
         .def("get_lambda", &VPFController::get_lambda)
         .def("get_mu", &VPFController::get_mu)
         .def("get_delta_t", &VPFController::get_delta_t)
+        .def("get_nu", &VPFController::get_nu)
+        .def("get_kappa", &VPFController::get_kappa)
         .def("get_n_segments", &VPFController::get_n_segments)
         .def("get_segment_length", &VPFController::get_segment_length)
         .def("get_starting_point", &VPFController::get_starting_point)

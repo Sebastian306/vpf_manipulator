@@ -113,12 +113,13 @@ VPFController::VPFController(
       k_repel(1.0),
       k_tangential(0.0),
       k_damping(0.5),
-      k_limit(1.0),
-      k_curve(0.0),
       k_single_avoid(1.0),
       lambda(0.01),
       mu(0.0),
-      delta_t(0.01)
+      delta_t(0.01),
+      nu(0.5),
+      kappa(0.0)
+      
 {}
 
 // Forward kinematics implementation
@@ -192,6 +193,34 @@ std::vector<Vec3> VPFController::forward_kinematics_impl(
     return positions;
 }
 
+Vector VPFController::velocity_pseudoinverse(
+    const Vec3& desired_velocity,
+    const Vector& angles_flat,
+    int link_index,
+    double last_segment_length,
+    bool simple_pseudoinverse
+) const {
+    Matrix J = compute_jacobian_for_link(angles_flat, link_index, last_segment_length);
+    Vector cart_vel_vector(3);
+    cart_vel_vector[0] = desired_velocity.x;
+    cart_vel_vector[1] = desired_velocity.y;
+    cart_vel_vector[2] = desired_velocity.z;
+    if (simple_pseudoinverse) {
+        // Simple damped pseudoinverse without constraints
+        return pseudoinverse_damped(J, lambda) * cart_vel_vector;
+    }
+
+    Vector joint_position_diff = compute_limit_diff_impl(VPFJointAngles::from_flat(angles_flat, n_segments));
+    Vector integral_curve_grad = compute_integral_curves_gradient_impl(VPFJointAngles::from_flat(angles_flat, n_segments));
+    Vector q_rep = compute_closest_link_repulsive_velocity_impl(angles_flat, true).first;
+    Logger::log_vector("q_rep: ", q_rep);
+    Vector joint_velocity = pseudoinverse_with_constraints(
+        cart_vel_vector, J, lambda, mu,
+        joint_position_diff, delta_t, nu, integral_curve_grad, kappa, q_rep 
+    );
+    return joint_velocity;
+}
+
 // Compute Jacobian for a specific link
 // Returns a 3 x (2 * n_segments) matrix
 Matrix VPFController::compute_jacobian_for_link(const Vector& angles_flat, const int link_index, const double last_segment_length) const {
@@ -243,26 +272,17 @@ std::pair<Vector, Vec3> VPFController::compute_end_effector_velocity_impl(
     // Velocity damping
     Vec3 damping_force = current_ee_velocity * (-k_damping);
     velocity_cartesian = velocity_cartesian + damping_force;
-    // Compute Jacobian for end-effector
-    Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
-
-    // Convert Vec3 to Vector for multiplication
-    Vector cart_vel_vector(3);
-    cart_vel_vector[0] = velocity_cartesian.x;
-    cart_vel_vector[1] = velocity_cartesian.y;
-    cart_vel_vector[2] = velocity_cartesian.z;
-
+    
     // Compute joint velocities
-    Vector joint_velocity = pseudoinverse_with_constraints(
-        cart_vel_vector, J_end, lambda, mu,
-        Vector(2 * n_segments), delta_t
+    Vector joint_velocity = velocity_pseudoinverse(
+        velocity_cartesian, angles_flat, n_segments - 1
     );
 
     return {joint_velocity, velocity_cartesian};
 }
 
 std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_impl(
-    const Vector& angles_flat
+    const Vector& angles_flat, bool simple_pseudoinverse
 ) const {
     // Get positions of all joints
     std::vector<Vec3> positions = forward_kinematics_impl(angles_flat);
@@ -292,26 +312,15 @@ std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_i
                 closest_point_on_segment = closest_pt_on_segment;
 
                 // Compute repulsive force using obstacle's method
-                repulsive_velocity_cartesian = obstacle->repulsive_force(closest_pt_on_segment, k_repel) * k_single_avoid;
+                repulsive_velocity_cartesian = obstacle->repulsive_force(closest_pt_on_segment, k_repel);
             }
         }
     }
 
     if (closest_segment != -1) {
-        // Compute Jacobian for the closest point on the segment
-        double point_length = closest_t * segment_length;
-        Matrix J_segment = compute_jacobian_for_link(angles_flat, closest_segment, point_length);
-
-        // Convert Vec3 to Vector for multiplication
-        Vector cart_vel_vector(3);
-        cart_vel_vector[0] = repulsive_velocity_cartesian.x;
-        cart_vel_vector[1] = repulsive_velocity_cartesian.y;
-        cart_vel_vector[2] = repulsive_velocity_cartesian.z;
-
         // Compute joint velocities
-        Vector joint_velocity = pseudoinverse_with_constraints(
-            cart_vel_vector, J_segment, lambda, mu,
-            Vector(2 * n_segments), delta_t
+        Vector joint_velocity = velocity_pseudoinverse(
+            repulsive_velocity_cartesian, angles_flat, closest_segment, closest_t * segment_length, simple_pseudoinverse
         );
 
         return {joint_velocity, repulsive_velocity_cartesian};
@@ -341,7 +350,7 @@ Vec3 VPFController::compute_repulsive_velocity_impl(
     return total_velocity_cartesian;
 }
 
-Vector VPFController::compute_limit_velocity_impl(
+Vector VPFController::compute_limit_diff_impl(
     const VPFJointAngles& angles
 ) const {
     Vector limit_joint_velocity(2 * n_segments);
@@ -363,7 +372,7 @@ Vector VPFController::compute_limit_velocity_impl(
             double middle = (angles.thetaLimits[i].first + angles.thetaLimits[i].second) / 2.0;
             double range = (angles.thetaLimits[i].second - angles.thetaLimits[i].first) / 2.0;
             double distance_from_middle = theta_i - middle;
-            double limit_velocity = -k_limit * distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
+            double limit_velocity = distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
             limit_joint_velocity[i] = limit_velocity;
         }
     }
@@ -373,31 +382,12 @@ Vector VPFController::compute_limit_velocity_impl(
             double middle = (angles.phiLimits[i].first + angles.phiLimits[i].second) / 2.0;
             double range = (angles.phiLimits[i].second - angles.phiLimits[i].first) / 2.0;
             double distance_from_middle = phi_i - middle;
-            double limit_velocity = -k_limit * distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
+            double limit_velocity = distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
             limit_joint_velocity[n_segments + i] = limit_velocity;
         }
     }
 
-    // Log limit_joint_velocity before null space projection
-    Logger::log_vector("limit_joint_velocity (before null space projection)", limit_joint_velocity);
-
-    // Map velocities into null space of Jacobian
-    Vector angles_flat = angles.flatten();
-    Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
-    Matrix J_pinv = pseudoinverse_damped(J_end);
-    Matrix identity = Matrix::identity(2 * n_segments);
-    Matrix null_space_projector = identity - J_pinv * J_end;
-
-    Vector result = null_space_projector * limit_joint_velocity;
-
-    // Log limit_joint_velocity after null space projection
-    Logger::log_vector("limit_joint_velocity (after null space projection)", result);
-
-    // Verify that result is in null space: J * result should be ~0
-    Vector cartesian_effect = J_end * result;
-    Logger::log_vector("J * limit_joint_vel (should be ~0)", cartesian_effect);
-
-    return result;
+    return limit_joint_velocity;
 }
 
 // Public methods
@@ -429,20 +419,16 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
 
     // Compute repulsive velocity
     auto [repel_joint_vel, repel_cart_vel] = compute_closest_link_repulsive_velocity_impl(angles_flat);
-
-    auto limit_joint_vel = compute_limit_velocity_impl(angles);
-    auto curve_joint_vel = compute_integral_curves_velocity_impl(angles);
-
+    repel_joint_vel = repel_joint_vel * k_single_avoid;
+ 
     // Log all velocity components
     Logger::log_vector("attract_joint_vel", attract_joint_vel);
     Logger::log_vector("repel_joint_vel", repel_joint_vel);
-    Logger::log_vector("limit_joint_vel (final)", limit_joint_vel);
-    Logger::log_vector("curve_joint_vel", curve_joint_vel);
 
     // Combine joint velocities
     Vector total_joint_vel(2 * n_segments);
     for (int i = 0; i < 2 * n_segments; ++i) {
-        total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i] + limit_joint_vel[i] + curve_joint_vel[i];
+        total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i];
     }
 
     Logger::log_vector("total_joint_vel", total_joint_vel);

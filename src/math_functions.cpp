@@ -1,5 +1,6 @@
 #include "math_functions.h"
 #include <cmath>
+#include "logger.h"
 #include <algorithm>
 #include <stdexcept>
 #include <iostream>
@@ -66,6 +67,14 @@ Vector Vector::operator*(double scalar) const {
     Vector result(size());
     for (int i = 0; i < size(); ++i) {
         result[i] = data[i] * scalar;
+    }
+    return result;
+}
+
+double Vector::operator*(const Vector& other) const {
+    double result = 0;
+    for (int i = 0; i < size(); ++i) {
+        result += data[i] * other[i];
     }
     return result;
 }
@@ -259,19 +268,36 @@ Matrix pseudoinverse_damped(const Matrix& J, double lambda) {
     return JT * inv;
 }
 
-Vector pseudoinverse_with_constraints(Vector v, const Matrix& J
-    , double lambda, double mu, const Vector& q_diff, double delta_t) {
-    // min(||Jq' - v||^2 + lambda||q'||^2 + mu||q + delta_t q' - q_med||^2)
-    // q' = (J^T J + (lambda + mu delta_t^2)I)^(-1) (J^T v + mu delta_t (q - q_med))
+Vector pseudoinverse_with_constraints(const Vector& v, const Matrix& J
+    , double lambda, double mu, const Vector& q_diff, double delta_t, double nu, const Vector& grad, double kappa, const Vector& q_rep) {
+    // min(||Jq' - v||^2 + lambda||q'||^2 + mu||q + delta_t q' - q_med||^2 + nu(I_(2n) - P_c)q' + kappa ||q' - q'_rep||^2) )
+    // where P_c = grad * grad^T / ||grad||^2 is the projection onto the gradient direction of the cost function
+    // q' = (J^T J + (lambda + mu delta_t^2 + nu + kappa)I - nu P_c)^(-1) (J^T v - mu delta_t (q - q_med) + kappa*q'_rep)
     // where q_diff = (q - q_med)
     Matrix JT = J.transpose();
     Matrix JTJ = JT * J;
     int n = J.cols();
     for (int i = 0; i < n; ++i) {
-        JTJ(i, i) += lambda + mu * delta_t * delta_t;
+        JTJ(i, i) += lambda + mu * delta_t * delta_t + nu + kappa;
     }
-    Matrix inv = inverse_gauss_jordan(JTJ);
-    Vector q = inv * (JT * v - (q_diff) * mu * delta_t);
+    Matrix A = JTJ;
+    double grad_norm_sq = grad.norm() * grad.norm() + 1e-10;
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            A(i, j) += -nu * grad[i] * grad[j] / grad_norm_sq;
+        }
+    }
+    Matrix inv = inverse_gauss_jordan(A);
+    Vector q = inv * (JT * v - (q_diff) * mu * delta_t + q_rep * kappa);
+
+    // closest point to integral curve line is on negative side, then P_c = 0
+    if (q*grad < 0) {
+        Logger::log("Projection onto integral curve gradient removed");
+        inv = inverse_gauss_jordan(JTJ);
+        q = inv * (JT * v - (q_diff) * mu * delta_t + q_rep * kappa);
+    } else {
+        Logger::log("Projection onto integral curve gradient applied");
+    }
 
     return q;
     // return pseudoinverse_damped(J, lambda) * v;

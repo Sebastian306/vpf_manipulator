@@ -32,10 +32,31 @@ class ModularArmSimulation:
         self.kinematic = kinematic
         self.obstacles = []
         self.target = None
+        self.old_target_pool_size = 10
+        self.old_target_count = 0
 
         self.xml_tree = self._create_base_xml()
         self._build_arm()
         self._initialize_mujoco()
+
+    def _setup_old_target_pool(self, radius, rgba):
+        """Pre-allocate pool of faded mocap markers for old target positions."""
+        worldbody = self.xml_tree.find('worldbody')
+        faded_rgba = f'{rgba[0]} {rgba[1]} {rgba[2]} 0.2'
+        for i in range(self.old_target_pool_size):
+            body = ET.SubElement(worldbody, 'body', {
+                'name': f'old_target_{i}',
+                'pos': '0 0 -0.5',
+                'mocap': 'true'
+            })
+            ET.SubElement(body, 'geom', {
+                'type': 'sphere',
+                'size': f'{radius}',
+                'rgba': faded_rgba,
+                'contype': '0',
+                'conaffinity': '0',
+                'group': '1'
+            })
 
     def _create_base_xml(self):
         """Create base XML structure for MuJoCo."""
@@ -98,7 +119,7 @@ class ModularArmSimulation:
         })
         ET.SubElement(asset, 'material', {
             'name': 'matplane',
-            'reflectance': '0.3',
+            'reflectance': '0',
             'texture': 'texplane',
             'texrepeat': '1 1',
             'texuniform': 'true'
@@ -421,7 +442,7 @@ class ModularArmSimulation:
 
         self._initialize_mujoco()
 
-    def add_target(self, position, radius=0.1, rgba=None):
+    def add_target(self, position, radius=0.1, rgba = (0.1, 0.8, 0.1, 0.6)):
         """
         Add target for the arm (target sphere).
 
@@ -430,9 +451,9 @@ class ModularArmSimulation:
             radius: sphere radius
             rgba: color (r, g, b, a), default green
         """
-        if rgba is None:
-            rgba = (0.1, 0.8, 0.1, 0.6)
-
+        if self.target is None:
+            self._setup_old_target_pool(radius, rgba)
+        
         self.target = {
             'position': position,
             'radius': radius,
@@ -551,19 +572,6 @@ class ModularArmSimulation:
             angles[i] = self.data.qpos[qpos_addr]
         return angles
 
-    def get_joint_velocities(self):
-        """
-        Return current angular velocities of all joints.
-
-        Returns:
-            numpy array with 2*n_segments velocity values in rad/s
-        """
-        velocities = np.zeros(2 * self.n_segments)
-        for i, joint_id in enumerate(self.joint_ids):
-            qvel_addr = self.model.jnt_dofadr[joint_id]
-            velocities[i] = self.data.qvel[qvel_addr]
-        return velocities
-
     def get_end_effector_position(self):
         """
         Return current end effector position.
@@ -590,12 +598,6 @@ class ModularArmSimulation:
         return ee_velocity
 
     def get_target_position(self):
-        """
-        Return current target position.
-
-        Returns:
-            numpy array [x, y, z] or None if target doesn't exist
-        """
         if self.target is None:
             return None
 
@@ -608,8 +610,23 @@ class ModularArmSimulation:
             pass
 
         return np.array(self.target['position'])
+    
+    def add_old_target(self, position):
+        """Add a faded marker at the old target position (cycles through pool)"""
+        if self.old_target_pool_size < 1:
+            return
+        idx = self.old_target_count % self.old_target_pool_size
+        body_id = mujoco.mj_name2id(
+            self.model, mujoco.mjtObj.mjOBJ_BODY, f'old_target_{idx}'
+        )
+        mocap_id = self.model.body_mocapid[body_id]
+        if mocap_id >= 0:
+            self.data.mocap_pos[mocap_id] = np.array(position)
+        self.old_target_count += 1
 
-    def set_target_position(self, position):
+
+
+    def set_target_position(self, position, leave_old=True):
         """
         Set new target position during simulation.
 
@@ -618,13 +635,18 @@ class ModularArmSimulation:
         """
         if self.target is None:
             raise ValueError("Target not yet added. Use add_target() first.")
+        if position == self.target['position']:
+            return 
 
         position = np.array(position)
+        old_position = np.array(self.target['position'])
         self.target['position'] = tuple(position)
 
         try:
             target_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, 'target')
             mocap_id = self.model.body_mocapid[target_body_id]
+            if leave_old:
+                self.add_old_target(old_position)
             if mocap_id >= 0:
                 self.data.mocap_pos[mocap_id] = position
         except Exception as e:
@@ -640,20 +662,19 @@ class ModularArmSimulation:
         for _ in range(n_steps):
             mujoco.mj_step(self.model, self.data)
 
-    def step_realtime(self, n_steps=1):
+    def step_realtime(self, start_time, n_steps=1):
         """
         Execute n simulation steps synchronized to real time.
 
         Args:
             n_steps: number of simulation steps
         """
-        step_start = time.perf_counter()
 
         for _ in range(n_steps):
             mujoco.mj_step(self.model, self.data)
 
         expected_time = self.model.opt.timestep * n_steps
-        elapsed = time.perf_counter() - step_start
+        elapsed = time.perf_counter() - start_time
         sleep_time = expected_time - elapsed
 
         if sleep_time > 0:

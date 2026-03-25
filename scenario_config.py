@@ -49,6 +49,8 @@ class ControlParams:
     LAMBDA = None
     MU = None
     DELTA_T = None
+    NU = None
+    KAPPA = None
 
 class Scenario:
     """Define obstacles, targets, and waypoints for the scenario
@@ -83,9 +85,15 @@ class DebugConfig:
     """Debug and visualization settings"""
     ENABLED = True
     PRINT_INTERVAL = 200  # steps
-    CAMERA_DISTANCE = 3.5
+    CAMERA_DISTANCE = 4
     CAMERA_AZIMUTH = 45
-    CAMERA_ELEVATION = -20
+    CAMERA_ELEVATION = -30
+    CAMERA_LOOKAT = (0, 0, 0.8)
+    SHOW_EE_TRAIL = False
+    TRAIL_MAX_LENGTH = 1000  # max trail points
+    TRAIL_SAMPLE_INTERVAL = 100  # add point every N steps
+    TRAIL_WIDTH = 4.0        # line width in pixels
+    TRAIL_COLOR = (1.0, 0.7, 0.0, 0.3)
 
 
 # =============================================================================
@@ -224,5 +232,5 @@ def get_current_target(time):
     return current_target
 
 # Load default scenario on module import
-load_scenario('multiple_spheres_integral_curve')
+load_scenario('multiple_spheres_new_avoidance')
 print('ControlParams parameters:', ControlParams.PARAMS)

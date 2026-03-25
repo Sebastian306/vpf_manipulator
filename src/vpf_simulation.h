@@ -51,12 +51,12 @@ private:
     double k_repel;
     double k_tangential;
     double k_damping;
-    double k_limit;
-    double k_curve;
     double k_single_avoid;
     double lambda;
     double mu;
     double delta_t;
+    double nu;
+    double kappa;
 
     // Private implementation methods
     std::vector<Vec3> forward_kinematics_impl(
@@ -74,16 +74,24 @@ private:
         const Vec3& current_ee_velocity
     ) const;
     std::pair<Vector, Vec3> compute_closest_link_repulsive_velocity_impl(
-        const Vector& angles_flat
+        const Vector& angles_flat,
+        bool simple_pseudoinverse = false
     ) const;
     Vec3 compute_repulsive_velocity_impl(
         const Vec3& point
     ) const;
-    Vector compute_limit_velocity_impl(
+    Vector compute_limit_diff_impl(
         const VPFJointAngles& angles
     ) const;
-    Vector compute_integral_curves_velocity_impl(
+    Vector compute_integral_curves_gradient_impl(
         const VPFJointAngles& angles
+    ) const;
+    Vector velocity_pseudoinverse(
+        const Vec3& desired_velocity,
+        const Vector& angles_flat,
+        int link_index,
+        double last_segment_length = 0,
+        bool simple_pseudoinverse = false
     ) const;
 
 public:
@@ -101,24 +109,24 @@ public:
     void set_k_repel(double k) { k_repel = k; }
     void set_k_tangential(double k) { k_tangential = k; }
     void set_k_damping(double k) { k_damping = k; }
-    void set_k_limit(double k) { k_limit = k; }
-    void set_k_curve(double k) { k_curve = k; }
     void set_k_single_avoid(double k) { k_single_avoid = k; }
     void set_lambda(double l) { lambda = l; }
     void set_mu(double m) { mu = m; }
     void set_delta_t(double dt) { delta_t = dt; }
+    void set_nu(double n) { nu = n; }
+    void set_kappa(double k) { kappa = k; }
 
     // Getters for control parameters
     double get_k_attract() const { return k_attract; }
     double get_k_repel() const { return k_repel; }
     double get_k_tangential() const { return k_tangential; }
     double get_k_damping() const { return k_damping; }
-    double get_k_limit() const { return k_limit; }
-    double get_k_curve() const { return k_curve; }
     double get_k_single_avoid() const { return k_single_avoid; }
     double get_lambda() const { return lambda; }
     double get_mu() const { return mu; }
     double get_delta_t() const { return delta_t; }
+    double get_nu() const { return nu; }
+    double get_kappa() const { return kappa; }
 
     // Main control function
     // Returns: (joint_velocities, cartesian_velocity)

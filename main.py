@@ -6,6 +6,8 @@ Coordinates the simulation using modular components
 import numpy as np
 import mujoco
 import mujoco.viewer
+import time
+
 from modular_arm import ModularArmSimulation
 from vpf_simulation import (
     VPFController, VPFTarget, Logger,
@@ -47,7 +49,7 @@ def vpf_to_mujoco_velocities(vpf_velocities, n_segments):
     return mujoco_vel
 
 
-def print_status(t, sim, vpf_controller, angles, mujoco_vel, cart_vel, true_vel):
+def print_status(t, sim, vpf_controller, angles, mujoco_vel, cart_vel, true_vel, step_start_time):
     """Print current simulation status"""
     ee_pos = sim.get_end_effector_position()
     target_pos = sim.get_target_position()
@@ -59,7 +61,8 @@ def print_status(t, sim, vpf_controller, angles, mujoco_vel, cart_vel, true_vel)
         #   f" dist={distance:.3f}m | "
         #   f"EE=({ee_pos[0]:.2f},{ee_pos[1]:.2f},{ee_pos[2]:.2f}) | "
           f"|v_desired|={np.linalg.norm([cart_vel.x, cart_vel.y, cart_vel.z]):.3f} | "
-          f"|v_true|={np.linalg.norm(true_vel):.3f}")
+          f"|v_true|={np.linalg.norm(true_vel):.3f}"
+          f"|sim_delay|={time.perf_counter() - step_start_time:.3f}s")
 
 
 def run_simulation():
@@ -87,7 +90,14 @@ def run_simulation():
     sim.add_target(position=Scenario.INITIAL_TARGET, radius=0.12, rgba=Scenario.TARGET_COLOR)
 
     # Setup debug visualization
-    debug = DebugVisualizer(sim, enabled=DebugConfig.ENABLED)
+    debug = DebugVisualizer(
+        sim, enabled=DebugConfig.ENABLED,
+        show_ee_trail=DebugConfig.SHOW_EE_TRAIL,
+        trail_max_length=DebugConfig.TRAIL_MAX_LENGTH,
+        trail_sample_interval=DebugConfig.TRAIL_SAMPLE_INTERVAL,
+        trail_width=DebugConfig.TRAIL_WIDTH,
+        trail_color=DebugConfig.TRAIL_COLOR,
+    )
     sim._initialize_mujoco()
 
     # Create VPF controller (C++)
@@ -110,27 +120,30 @@ def run_simulation():
     vpf_controller.set_k_repel(ControlParams.K_REPEL)
     vpf_controller.set_k_tangential(ControlParams.K_TANGENTIAL)
     vpf_controller.set_k_damping(ControlParams.K_DAMPING)
-    vpf_controller.set_k_limit(ControlParams.K_LIMIT)
-    vpf_controller.set_k_curve(ControlParams.K_CURVE)
     vpf_controller.set_k_single_avoid(ControlParams.K_SINGLE_AVOID)
     vpf_controller.set_lambda(ControlParams.LAMBDA)
     vpf_controller.set_mu(ControlParams.MU)
     vpf_controller.set_delta_t(ControlParams.DELTA_T)
+    vpf_controller.set_nu(ControlParams.NU)
+    vpf_controller.set_kappa(ControlParams.KAPPA)
 
     Logger.enable()
 
     print(f"Segments: {ArmConfig.N_SEGMENTS}, DOF: {2*ArmConfig.N_SEGMENTS}")
-    print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}, k_limit={ControlParams.K_LIMIT}, max_velocity={ControlParams.MAX_VELOCITY}, lambda={ControlParams.LAMBDA}, mu={ControlParams.MU}, delta_t={ControlParams.DELTA_T}")
+    print(f"k_attract={ControlParams.K_ATTRACT}, k_repel={ControlParams.K_REPEL}, k_damping={ControlParams.K_DAMPING}, max_velocity={ControlParams.MAX_VELOCITY}, lambda={ControlParams.LAMBDA}, mu={ControlParams.MU}, delta_t={ControlParams.DELTA_T}, nu={ControlParams.NU}, kappa={ControlParams.KAPPA}")
 
     # Run simulation with viewer
     with mujoco.viewer.launch_passive(sim.model, sim.data) as viewer:
         viewer.cam.distance = DebugConfig.CAMERA_DISTANCE
         viewer.cam.azimuth = DebugConfig.CAMERA_AZIMUTH
         viewer.cam.elevation = DebugConfig.CAMERA_ELEVATION
+        viewer.cam.lookat = DebugConfig.CAMERA_LOOKAT
 
         step = 0
         prev_ee_pos = sim.get_end_effector_position()
         prev_time = sim.data.time
+        last_status_time = time.perf_counter()
+        step_start_time = time.perf_counter()
 
         while viewer.is_running():
             t = sim.data.time
@@ -173,17 +186,20 @@ def run_simulation():
                     true_vel
                 )
 
-            prev_ee_pos = current_ee_pos
-            prev_time = t
-
             # Step simulation
-            sim.step_realtime()
+            sim.step_realtime(step_start_time)
+            step_start_time = time.perf_counter()
 
             # Print status
             if step % DebugConfig.PRINT_INTERVAL == 0:
-                print_status(t, sim, vpf_controller, angles, mujoco_vel, cart_vel, true_vel)
+                print_status(t, sim, vpf_controller, angles, mujoco_vel, cart_vel, true_vel, last_status_time)
+                last_status_time = time.perf_counter()
 
+            debug.draw_trail(viewer)
             viewer.sync()
+
+            prev_ee_pos = current_ee_pos
+            prev_time = t
             step += 1
 
     print("\nSimulation ended")

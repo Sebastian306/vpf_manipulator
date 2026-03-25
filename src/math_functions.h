@@ -27,6 +27,7 @@ public:
 
     Vector operator+(const Vector& other) const;
     Vector operator-(const Vector& other) const;
+    double operator*(const Vector& other) const;
     Vector operator*(double scalar) const;
     double norm() const;
 };
@@ -62,6 +63,6 @@ Matrix inverse_gauss_jordan(const Matrix& A);
 Matrix pseudoinverse_damped(const Matrix& J, double lambda = 0.01);
 
 // Calculate the pseudoinverse of given vector in euclidean space with constraints
-Vector pseudoinverse_with_constraints(Vector v, const Matrix& J
-    , double lambda, double mu, const Vector& q_diff, double delta_t);
+Vector pseudoinverse_with_constraints(const Vector& v, const Matrix& J
+    , double lambda, double mu, const Vector& q_diff, double delta_t, double nu, const Vector& grad, double kappa, const Vector& q_rep);
 #endif // MATH_FUNCTIONS_H

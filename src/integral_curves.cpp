@@ -40,7 +40,7 @@ double curve_cost_function(
     std::vector<Vec3> positions = controller.get_positions(angles);
 
     double sum = 0.0;
-
+    // TODO 
     for (int i = 0; i < n; ++i) {
         // Segment i+1 (1-indexed): from E_i to E_{i+1}
         Vec3 E_prev = (i == 0) ? start : positions[i - 1];
@@ -64,7 +64,7 @@ double curve_cost_function(
 
         // <E^n_i, F^n>^2
         double d = dot(seg_dir_n, F_n);
-        sum += d * d;
+        sum += d;
     }
 
     return (double)n - sum;
@@ -102,18 +102,10 @@ Vector curve_cost_gradient(
     return grad;
 }
 
-Vector VPFController::compute_integral_curves_velocity_impl(
+Vector VPFController::compute_integral_curves_gradient_impl(
     const VPFJointAngles& angles
 ) const {
-    // Compute -k_curve * gradient(cost)
+    // Compute gradient(cost)
     Vector grad = curve_cost_gradient(*this, angles, target.position, obstacles);
-    Vector curve_joint_velocity = grad * (-k_curve);
-
-    // Project onto null space of end-effector Jacobian: N = I - J_pinv * J
-    Vector angles_flat = angles.flatten();
-    Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
-    Matrix J_pinv = pseudoinverse_damped(J_end);
-    Matrix null_space_projector = Matrix::identity(2 * n_segments) - J_pinv * J_end;
-
-    return null_space_projector * curve_joint_velocity;
+    return grad;
 }
