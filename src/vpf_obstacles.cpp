@@ -179,7 +179,7 @@ Vec3 VPFSphereObstacle::tangential_field(const Vec3& point, const Vec3& goal, do
         x_axis.z * w_X + y_axis.z * w_Y + z_axis.z * w_Z
     );
 
-    return result * k_tang;
+    return result * (k_tang / (R + 1e-10));
 }
 
 Vec3 VPFBoxObstacle::closest_point(const Vec3& point) const {

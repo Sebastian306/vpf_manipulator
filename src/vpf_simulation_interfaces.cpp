@@ -322,6 +322,10 @@ PYBIND11_MODULE(vpf_simulation, m) {
              py::arg("x"), py::arg("y"), py::arg("z"),
              "Set target position from coordinates")
 
+        .def("get_min_obstacle_distance", &VPFController::get_min_obstacle_distance,
+             py::arg("angles"),
+             "Get minimum distance from any arm segment to any obstacle")
+
         .def("__repr__", [](const VPFController& ctrl) {
             return "VPFController(n_segments=" + std::to_string(ctrl.get_n_segments()) +
                    ", segment_length=" + std::to_string(ctrl.get_segment_length()) + ")";

@@ -335,8 +335,10 @@ class ModularArmSimulation:
             'name': 'end_effector_geom',
             'type': 'sphere',
             'size': f'{self.segment_radius * 1.5}',
-            'rgba': '1 0 0 1',
-            'mass': '0.1'
+            'rgba': '0.2 0.8 0.2 1',
+            'contype': '0',
+            'conaffinity': '0',
+            'mass': '0.0'
         })
         ET.SubElement(end_effector, 'site', {
             'name': 'ee_site',

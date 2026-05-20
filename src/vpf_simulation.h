@@ -161,6 +161,9 @@ public:
 
     // Get starting point
     Vec3 get_starting_point() const { return starting_point; }
+
+    // Get minimum distance from any arm segment to any obstacle
+    double get_min_obstacle_distance(const VPFJointAngles& angles) const;
 };
 
 // Helper function to create transformation matrix

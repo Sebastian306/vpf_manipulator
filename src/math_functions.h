@@ -11,6 +11,7 @@ struct Vec3 {
     Vec3 operator+(const Vec3& other) const;
     Vec3 operator-(const Vec3& other) const;
     Vec3 operator*(double scalar) const;
+    Vec3 operator/(double scalar) const;
     Vec3 cross(const Vec3& other) const;
     double norm() const;
 };

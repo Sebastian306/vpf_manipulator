@@ -26,6 +26,7 @@ class DebugVisualizer:
             return
         self._setup_markers()
         self._setup_arrows()
+        self.sim._initialize_mujoco()
 
     def _setup_markers(self):
         """Add VPF position markers for each segment"""

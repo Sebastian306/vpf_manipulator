@@ -212,6 +212,7 @@ Vector VPFController::velocity_pseudoinverse(
 
     Vector joint_position_diff = compute_limit_diff_impl(VPFJointAngles::from_flat(angles_flat, n_segments));
     Vector integral_curve_grad = compute_integral_curves_gradient_impl(VPFJointAngles::from_flat(angles_flat, n_segments));
+    Logger::log_vector("integral_curve_grad: ", integral_curve_grad);
     Vector q_rep = compute_closest_link_repulsive_velocity_impl(angles_flat, true).first;
     Logger::log_vector("q_rep: ", q_rep);
     Vector joint_velocity = pseudoinverse_with_constraints(
@@ -437,4 +438,24 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
     Vec3 total_cart_vel = attract_cart_vel + repel_cart_vel;
 
     return {total_joint_vel, total_cart_vel};
+}
+
+double VPFController::get_min_obstacle_distance(const VPFJointAngles& angles) const {
+    std::vector<Vec3> positions = forward_kinematics_impl(angles.flatten());
+    double min_distance = std::numeric_limits<double>::max();
+
+    for (const auto& obstacle : obstacles) {
+        for (int i = 0; i <= n_segments; ++i) {
+            Vec3 seg_start = (i == 0) ? starting_point : positions[i - 1];
+            Vec3 seg_end = positions[i];
+
+            auto [closest_pt_on_segment, closest_pt_on_obstacle] =
+                obstacle->closest_points_to_segment(seg_start, seg_end);
+            double distance = (closest_pt_on_segment - closest_pt_on_obstacle).norm();
+            if (distance < min_distance) {
+                min_distance = distance;
+            }
+        }
+    }
+    return min_distance;
 }

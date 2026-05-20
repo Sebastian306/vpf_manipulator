@@ -18,6 +18,13 @@ Vec3 Vec3::operator*(double scalar) const {
     return Vec3(x * scalar, y * scalar, z * scalar);
 }
 
+Vec3 Vec3::operator/(double scalar) const {
+    if (std::abs(scalar) < 1e-10) {
+        throw std::runtime_error("Division by zero in Vec3 scalar division");
+    }
+    return Vec3(x / scalar, y / scalar, z / scalar);
+}
+
 Vec3 Vec3::cross(const Vec3& other) const {
     return Vec3(
         y * other.z - z * other.y,
