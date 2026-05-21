@@ -2,7 +2,9 @@
 Shared utilities for VPF simulation setup and joint angle conversion.
 """
 
+import time
 import numpy as np
+import mujoco
 
 from modular_arm import ModularArmSimulation
 from vpf_simulation import (
@@ -83,6 +85,48 @@ def settle_and_record(sim):
         initial_obstacle_positions.append(pos)
 
     return initial_obstacle_positions
+
+
+def startup_pause(viewer, seconds):
+    """Keep the MuJoCo window alive for `seconds` before simulation starts."""
+    if seconds <= 0:
+        return
+    print(f"Simulation starts in {seconds:.0f}s — set up your camera now.")
+    deadline = time.perf_counter() + seconds
+    while viewer.is_running() and time.perf_counter() < deadline:
+        viewer.sync()
+        time.sleep(0.05)
+    print("Starting simulation.")
+
+
+class SimulationRecorder:
+    def __init__(self, path, model, fps=60, width=1280, height=720):
+        import imageio
+        model.vis.global_.offwidth = width
+        model.vis.global_.offheight = height
+        self._renderer = mujoco.Renderer(model, height, width)
+        self._writer = imageio.get_writer(path, fps=fps)
+        self._frame_interval = 1.0 / fps
+        self._next_frame_time = 0.0
+
+    def capture(self, data, cam):
+        if data.time < self._next_frame_time:
+            return
+        self._next_frame_time = data.time + self._frame_interval
+        viewer_cam = mujoco.MjvCamera()
+        viewer_cam.type = cam.type
+        viewer_cam.fixedcamid = cam.fixedcamid
+        viewer_cam.trackbodyid = cam.trackbodyid
+        viewer_cam.lookat[:] = cam.lookat
+        viewer_cam.distance = cam.distance
+        viewer_cam.azimuth = cam.azimuth
+        viewer_cam.elevation = cam.elevation
+        self._renderer.update_scene(data, camera=viewer_cam)
+        self._writer.append_data(self._renderer.render())
+
+    def close(self):
+        self._writer.close()
+        self._renderer.close()
 
 
 def create_vpf_controller():

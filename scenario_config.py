@@ -245,7 +245,7 @@ def set_up_random_obstacles():
     random_obstacles = []
     obstacles = []
     for obs in Scenario.OBSTACLES:
-        if obs['radius'] == 'R' or 'R' in obs['position']:
+        if ('radius' in obs and obs['radius'] == 'R') or ('position' in obs and 'R' in obs['position']):
             random_obstacles.append(obs)
         else:
             obstacles.append(obs)
