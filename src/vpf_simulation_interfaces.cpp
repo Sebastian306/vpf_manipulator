@@ -2,6 +2,8 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include "vpf_simulation.h"
+#include "integral_curves.h"
+#include "logger.h"
 
 namespace py = pybind11;
 
@@ -112,7 +114,10 @@ PYBIND11_MODULE(vpf_simulation, m) {
         })
         .def("__len__", &Vector::size)
         .def("__add__", &Vector::operator+)
-        .def("__mul__", &Vector::operator*)
+        .def("__mul__", py::overload_cast<double>(&Vector::operator*, py::const_),
+             "Vector-Vector multiplication")
+        .def("__mul__", py::overload_cast<const Vector&>(&Vector::operator*, py::const_),
+             "Vector-Number multiplication")
         .def("norm", &Vector::norm, "Compute Euclidean norm")
         .def("to_numpy", &vector_to_numpy, "Convert to numpy array")
         .def("__repr__", [](const Vector& v) {
@@ -150,21 +155,59 @@ PYBIND11_MODULE(vpf_simulation, m) {
         .def("transpose", &Matrix::transpose, "Transpose the matrix");
 
     // ========================================================================
-    // VPFObstacle struct binding
+    // VPFObstacle abstract class binding
     // ========================================================================
-    py::class_<VPFObstacle>(m, "VPFObstacle")
+    py::class_<VPFObstacle, std::shared_ptr<VPFObstacle>>(m, "VPFObstacle");
+
+    // ========================================================================
+    // VPFSphereObstacle class binding
+    // ========================================================================
+    py::class_<VPFSphereObstacle, VPFObstacle, std::shared_ptr<VPFSphereObstacle>>(m, "VPFSphereObstacle")
         .def(py::init<const Vec3&, double>(),
              py::arg("position"), py::arg("radius"),
-             "Constructor for VPFObstacle")
+             "Constructor for VPFSphereObstacle")
         .def(py::init<double, double, double, double>(),
              py::arg("x"), py::arg("y"), py::arg("z"), py::arg("radius"),
-             "Constructor for VPFObstacle with coordinates")
-        .def_readwrite("position", &VPFObstacle::position)
-        .def_readwrite("radius", &VPFObstacle::radius)
-        .def("__repr__", [](const VPFObstacle& obs) {
-            return "VPFObstacle(position=(" + std::to_string(obs.position.x) + ", " +
-                   std::to_string(obs.position.y) + ", " + std::to_string(obs.position.z) +
-                   "), radius=" + std::to_string(obs.radius) + ")";
+             "Constructor for VPFSphereObstacle with coordinates")
+        .def("repulsive_force",
+             [](const VPFSphereObstacle& obs, py::object point_obj, double k_repel) {
+                 Vec3 point = tuple_to_vec3(point_obj);
+                 return vec3_to_tuple(obs.repulsive_force(point, k_repel));
+             },
+             py::arg("point"), py::arg("k_repel") = 1.0,
+             "Compute repulsive force at a 3D point (tuple/list [x,y,z]). Returns (fx, fy, fz).")
+        .def("tangential_field",
+             [](const VPFSphereObstacle& obs, py::object point_obj, py::object goal_obj, double k_tang) {
+                 Vec3 point = tuple_to_vec3(point_obj);
+                 Vec3 goal  = tuple_to_vec3(goal_obj);
+                 return vec3_to_tuple(obs.tangential_field(point, goal, k_tang));
+             },
+             py::arg("point"), py::arg("goal"), py::arg("k_tang") = 1.0,
+             "Compute tangential field at a 3D point toward goal. Returns (fx, fy, fz).")
+        .def("closest_point",
+             [](const VPFSphereObstacle& obs, py::object point_obj) {
+                 Vec3 point = tuple_to_vec3(point_obj);
+                 return vec3_to_tuple(obs.closest_point(point));
+             },
+             py::arg("point"),
+             "Closest point on sphere surface to given point. Returns (x, y, z).")
+        .def("__repr__", [](const VPFSphereObstacle& obs) {
+            return "VPFSphereObstacle(position=(...), radius=...)";
+        });
+
+    // ========================================================================
+    // VPFBoxObstacle class binding
+    // ========================================================================
+    py::class_<VPFBoxObstacle, VPFObstacle, std::shared_ptr<VPFBoxObstacle>>(m, "VPFBoxObstacle")
+        .def(py::init<const Vec3&, const Vec3&>(),
+             py::arg("min_corner"), py::arg("max_corner"),
+             "Constructor for VPFBoxObstacle from Vec3 corners")
+        .def(py::init<double, double, double, double, double, double>(),
+             py::arg("min_x"), py::arg("min_y"), py::arg("min_z"),
+             py::arg("max_x"), py::arg("max_y"), py::arg("max_z"),
+             "Constructor for VPFBoxObstacle with coordinates")
+        .def("__repr__", [](const VPFBoxObstacle& obs) {
+            return "VPFBoxObstacle(min_corner=(...), max_corner=(...))";
         });
 
     // ========================================================================
@@ -198,6 +241,8 @@ PYBIND11_MODULE(vpf_simulation, m) {
              "Constructor for VPFJointAngles with theta and phi")
         .def_readwrite("theta", &VPFJointAngles::theta)
         .def_readwrite("phi", &VPFJointAngles::phi)
+        .def_readwrite("thetaLimits", &VPFJointAngles::thetaLimits)
+        .def_readwrite("phiLimits", &VPFJointAngles::phiLimits)
         .def("flatten", &VPFJointAngles::flatten,
              "Flatten angles into single vector [theta..., phi...]")
         .def_static("from_flat", &VPFJointAngles::from_flat,
@@ -222,24 +267,38 @@ PYBIND11_MODULE(vpf_simulation, m) {
     // ========================================================================
     py::class_<VPFController>(m, "VPFController")
         .def(py::init<int, double, const Vec3&, const VPFTarget&,
-                      const std::vector<VPFObstacle>&, bool>(),
+                      const std::vector<std::shared_ptr<VPFObstacle>>&, bool>(),
              py::arg("n_segments"),
              py::arg("segment_length"),
              py::arg("starting_point"),
              py::arg("target"),
-             py::arg("obstacles") = std::vector<VPFObstacle>(),
+             py::arg("obstacles") = std::vector<std::shared_ptr<VPFObstacle>>(),
              py::arg("stiff") = true,
              "Constructor for VPFController")
 
         // Setters
         .def("set_k_attract", &VPFController::set_k_attract, py::arg("k"))
         .def("set_k_repel", &VPFController::set_k_repel, py::arg("k"))
+        .def("set_k_tangential", &VPFController::set_k_tangential, py::arg("k"))
         .def("set_k_damping", &VPFController::set_k_damping, py::arg("k"))
+        .def("set_k_single_avoid", &VPFController::set_k_single_avoid, py::arg("k"))
+        .def("set_lambda", &VPFController::set_lambda, py::arg("l"))
+        .def("set_mu", &VPFController::set_mu, py::arg("m"))
+        .def("set_delta_t", &VPFController::set_delta_t, py::arg("dt"))
+        .def("set_nu", &VPFController::set_nu, py::arg("n"))
+        .def("set_kappa", &VPFController::set_kappa, py::arg("kappa"))
 
         // Getters
         .def("get_k_attract", &VPFController::get_k_attract)
         .def("get_k_repel", &VPFController::get_k_repel)
+        .def("get_k_tangential", &VPFController::get_k_tangential)
         .def("get_k_damping", &VPFController::get_k_damping)
+        .def("get_k_single_avoid", &VPFController::get_k_single_avoid)
+        .def("get_lambda", &VPFController::get_lambda)
+        .def("get_mu", &VPFController::get_mu)
+        .def("get_delta_t", &VPFController::get_delta_t)
+        .def("get_nu", &VPFController::get_nu)
+        .def("get_kappa", &VPFController::get_kappa)
         .def("get_n_segments", &VPFController::get_n_segments)
         .def("get_segment_length", &VPFController::get_segment_length)
         .def("get_starting_point", &VPFController::get_starting_point)
@@ -263,10 +322,33 @@ PYBIND11_MODULE(vpf_simulation, m) {
              py::arg("x"), py::arg("y"), py::arg("z"),
              "Set target position from coordinates")
 
+        .def("get_min_obstacle_distance", &VPFController::get_min_obstacle_distance,
+             py::arg("angles"),
+             "Get minimum distance from any arm segment to any obstacle")
+
         .def("__repr__", [](const VPFController& ctrl) {
             return "VPFController(n_segments=" + std::to_string(ctrl.get_n_segments()) +
                    ", segment_length=" + std::to_string(ctrl.get_segment_length()) + ")";
         });
+
+    // ========================================================================
+    // Logger class binding
+    // ========================================================================
+    py::class_<Logger>(m, "Logger")
+        .def_static("enable", &Logger::enable,
+                   "Enable logging (automatically creates log file with timestamp)")
+        .def_static("disable", &Logger::disable,
+                   "Disable logging and close log file")
+        .def_static("log", &Logger::log, py::arg("message"),
+                   "Log a message to the file")
+        .def_static("log_vector", &Logger::log_vector, py::arg("name"), py::arg("vec"),
+                   "Log a Vector to the file")
+        .def_static("log_vec3", &Logger::log_vec3, py::arg("name"), py::arg("vec"),
+                   "Log a Vec3 to the file")
+        .def_static("is_enabled", &Logger::is_enabled,
+                   "Check if logger is currently enabled")
+        .def_static("get_filename", &Logger::get_filename,
+                   "Get the current log filename");
 
     // ========================================================================
     // Additional module-level functions

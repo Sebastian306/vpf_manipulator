@@ -2,17 +2,10 @@
 #define VPF_SIMULATION_H
 
 #include "math_functions.h"
+#include "vpf_obstacles.h"
 #include <vector>
 #include <utility>
-
-// Structure representing a 3D obstacle
-struct VPFObstacle {
-    Vec3 position;
-    double radius;
-
-    VPFObstacle(const Vec3& pos, double r) : position(pos), radius(r) {}
-    VPFObstacle(double x, double y, double z, double r) : position(x, y, z), radius(r) {}
-};
+#include <memory>
 
 // Structure representing a target position
 struct VPFTarget {
@@ -29,6 +22,9 @@ struct VPFTarget {
 struct VPFJointAngles {
     Vector theta;  // Rotation angles
     Vector phi;    // Bending angles
+    
+    std::vector<std::pair<double, double>> thetaLimits; // (min, max) for each theta
+    std::vector<std::pair<double, double>> phiLimits;   // (min, max) for each phi
 
     VPFJointAngles(int n_segments) : theta(n_segments), phi(n_segments) {}
     VPFJointAngles(const Vector& theta_angles, const Vector& phi_angles);
@@ -47,13 +43,20 @@ private:
     double segment_length;
     Vec3 starting_point;
     VPFTarget target;
-    std::vector<VPFObstacle> obstacles;
+    std::vector<std::shared_ptr<VPFObstacle>> obstacles;
     bool stiff;
 
     // Control parameters
     double k_attract;
     double k_repel;
+    double k_tangential;
     double k_damping;
+    double k_single_avoid;
+    double lambda;
+    double mu;
+    double delta_t;
+    double nu;
+    double kappa;
 
     // Private implementation methods
     std::vector<Vec3> forward_kinematics_impl(
@@ -66,13 +69,29 @@ private:
         const int link_index,
         const double last_segment_length = 0
     ) const;
-    std::pair<Vector, Vec3> compute_attractive_velocity_impl(
+    std::pair<Vector, Vec3> compute_end_effector_velocity_impl(
         const Vector& angles_flat,
         const Vec3& current_ee_velocity
     ) const;
-    std::pair<Vector, Vec3> compute_repulsive_velocity_impl(
+    std::pair<Vector, Vec3> compute_closest_link_repulsive_velocity_impl(
         const Vector& angles_flat,
-        const Vec3& current_ee_velocity
+        bool simple_pseudoinverse = false
+    ) const;
+    Vec3 compute_repulsive_velocity_impl(
+        const Vec3& point
+    ) const;
+    Vector compute_limit_diff_impl(
+        const VPFJointAngles& angles
+    ) const;
+    Vector compute_integral_curves_gradient_impl(
+        const VPFJointAngles& angles
+    ) const;
+    Vector velocity_pseudoinverse(
+        const Vec3& desired_velocity,
+        const Vector& angles_flat,
+        int link_index,
+        double last_segment_length = 0,
+        bool simple_pseudoinverse = false
     ) const;
 
 public:
@@ -81,19 +100,33 @@ public:
         double segment_length,
         const Vec3& starting_point,
         const VPFTarget& target,
-        const std::vector<VPFObstacle>& obstacles = {},
+        const std::vector<std::shared_ptr<VPFObstacle>>& obstacles = {},
         bool stiff = true
     );
 
     // Setters for control parameters
     void set_k_attract(double k) { k_attract = k; }
     void set_k_repel(double k) { k_repel = k; }
+    void set_k_tangential(double k) { k_tangential = k; }
     void set_k_damping(double k) { k_damping = k; }
+    void set_k_single_avoid(double k) { k_single_avoid = k; }
+    void set_lambda(double l) { lambda = l; }
+    void set_mu(double m) { mu = m; }
+    void set_delta_t(double dt) { delta_t = dt; }
+    void set_nu(double n) { nu = n; }
+    void set_kappa(double k) { kappa = k; }
 
     // Getters for control parameters
     double get_k_attract() const { return k_attract; }
     double get_k_repel() const { return k_repel; }
+    double get_k_tangential() const { return k_tangential; }
     double get_k_damping() const { return k_damping; }
+    double get_k_single_avoid() const { return k_single_avoid; }
+    double get_lambda() const { return lambda; }
+    double get_mu() const { return mu; }
+    double get_delta_t() const { return delta_t; }
+    double get_nu() const { return nu; }
+    double get_kappa() const { return kappa; }
 
     // Main control function
     // Returns: (joint_velocities, cartesian_velocity)
@@ -128,6 +161,9 @@ public:
 
     // Get starting point
     Vec3 get_starting_point() const { return starting_point; }
+
+    // Get minimum distance from any arm segment to any obstacle
+    double get_min_obstacle_distance(const VPFJointAngles& angles) const;
 };
 
 // Helper function to create transformation matrix

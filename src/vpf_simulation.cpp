@@ -1,4 +1,5 @@
 #include "vpf_simulation.h"
+#include "logger.h"
 #include <cmath>
 #include <stdexcept>
 #include <algorithm>
@@ -90,37 +91,6 @@ Vec3 apply_transform(const Matrix& transform, const Vec3& point) {
     return Vec3(x, y, z);
 }
 
-// Helper function to compute closest point on a line segment to a given point
-// Returns: {closest_point_on_segment, distance, t_parameter}
-std::tuple<Vec3, double, double> point_to_segment_distance(const Vec3& point, const Vec3& seg_start, const Vec3& seg_end) {
-    Vec3 segment = seg_end - seg_start;
-    Vec3 to_point = point - seg_start;
-
-    double segment_length_sq = segment.x * segment.x + segment.y * segment.y + segment.z * segment.z;
-
-    if (segment_length_sq < 1e-12) {
-        // Degenerate segment (start == end)
-        double dist = to_point.norm();
-        return {seg_start, dist, 0.0};
-    }
-
-    // Project point onto line, clamped to segment
-    double t = (to_point.x * segment.x + to_point.y * segment.y + to_point.z * segment.z) / segment_length_sq;
-    t = std::max(0.0, std::min(1.0, t));
-
-    // Closest point on segment
-    Vec3 closest_point(
-        seg_start.x + t * segment.x,
-        seg_start.y + t * segment.y,
-        seg_start.z + t * segment.z
-    );
-
-    Vec3 diff = point - closest_point;
-    double distance = diff.norm();
-
-    return {closest_point, distance, t};
-}
-
 // ============================================================================
 // VPFController implementation
 // ============================================================================
@@ -130,7 +100,7 @@ VPFController::VPFController(
     double segment_length,
     const Vec3& starting_point,
     const VPFTarget& target,
-    const std::vector<VPFObstacle>& obstacles,
+    const std::vector<std::shared_ptr<VPFObstacle>>& obstacles,
     bool stiff
 )
     : n_segments(n_segments),
@@ -141,7 +111,15 @@ VPFController::VPFController(
       stiff(stiff),
       k_attract(1.0),
       k_repel(1.0),
-      k_damping(0.5)
+      k_tangential(0.0),
+      k_damping(0.5),
+      k_single_avoid(1.0),
+      lambda(0.01),
+      mu(0.0),
+      delta_t(0.01),
+      nu(0.5),
+      kappa(0.0)
+      
 {}
 
 // Forward kinematics implementation
@@ -215,6 +193,35 @@ std::vector<Vec3> VPFController::forward_kinematics_impl(
     return positions;
 }
 
+Vector VPFController::velocity_pseudoinverse(
+    const Vec3& desired_velocity,
+    const Vector& angles_flat,
+    int link_index,
+    double last_segment_length,
+    bool simple_pseudoinverse
+) const {
+    Matrix J = compute_jacobian_for_link(angles_flat, link_index, last_segment_length);
+    Vector cart_vel_vector(3);
+    cart_vel_vector[0] = desired_velocity.x;
+    cart_vel_vector[1] = desired_velocity.y;
+    cart_vel_vector[2] = desired_velocity.z;
+    if (simple_pseudoinverse) {
+        // Simple damped pseudoinverse without constraints
+        return pseudoinverse_damped(J, lambda) * cart_vel_vector;
+    }
+
+    Vector joint_position_diff = compute_limit_diff_impl(VPFJointAngles::from_flat(angles_flat, n_segments));
+    Vector integral_curve_grad = compute_integral_curves_gradient_impl(VPFJointAngles::from_flat(angles_flat, n_segments));
+    Logger::log_vector("integral_curve_grad: ", integral_curve_grad);
+    Vector q_rep = compute_closest_link_repulsive_velocity_impl(angles_flat, true).first;
+    Logger::log_vector("q_rep: ", q_rep);
+    Vector joint_velocity = pseudoinverse_with_constraints(
+        cart_vel_vector, J, lambda, mu,
+        joint_position_diff, delta_t, nu, integral_curve_grad, kappa, q_rep 
+    );
+    return joint_velocity;
+}
+
 // Compute Jacobian for a specific link
 // Returns a 3 x (2 * n_segments) matrix
 Matrix VPFController::compute_jacobian_for_link(const Vector& angles_flat, const int link_index, const double last_segment_length) const {
@@ -245,7 +252,7 @@ Matrix VPFController::compute_jacobian_for_link(const Vector& angles_flat, const
 }
 
 // Compute attractive velocity
-std::pair<Vector, Vec3> VPFController::compute_attractive_velocity_impl(
+std::pair<Vector, Vec3> VPFController::compute_end_effector_velocity_impl(
     const Vector& angles_flat,
     const Vec3& current_ee_velocity
 ) const {
@@ -259,35 +266,24 @@ std::pair<Vector, Vec3> VPFController::compute_attractive_velocity_impl(
 
     // Attractive force proportional to distance
     Vec3 attractive_force = direction * (k_attract / (distance + 1e-6));
-
-    // Combined desired velocity = attractive force
-    Vec3 attractive_velocity_cartesian = attractive_force;
+    Vec3 repulsive_force = compute_repulsive_velocity_impl(end_effector_pos);
+    // Combined desired velocity = attractive force + repulsive force
+    Vec3 velocity_cartesian = attractive_force + repulsive_force;
 
     // Velocity damping
     Vec3 damping_force = current_ee_velocity * (-k_damping);
-    attractive_velocity_cartesian = attractive_velocity_cartesian + damping_force;
-
-    // Compute Jacobian for end-effector
-    Matrix J_end = compute_jacobian_for_link(angles_flat, n_segments - 1);
-
-    // Compute pseudoinverse
-    Matrix J_pinv = pseudoinverse_damped(J_end, 0.01);
-
-    // Convert Vec3 to Vector for multiplication
-    Vector cart_vel_vector(3);
-    cart_vel_vector[0] = attractive_velocity_cartesian.x;
-    cart_vel_vector[1] = attractive_velocity_cartesian.y;
-    cart_vel_vector[2] = attractive_velocity_cartesian.z;
-
+    velocity_cartesian = velocity_cartesian + damping_force;
+    
     // Compute joint velocities
-    Vector joint_velocity = J_pinv * cart_vel_vector;
+    Vector joint_velocity = velocity_pseudoinverse(
+        velocity_cartesian, angles_flat, n_segments - 1
+    );
 
-    return {joint_velocity, attractive_velocity_cartesian};
+    return {joint_velocity, velocity_cartesian};
 }
 
-std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
-    const Vector& angles_flat,
-    const Vec3& current_ee_velocity
+std::pair<Vector, Vec3> VPFController::compute_closest_link_repulsive_velocity_impl(
+    const Vector& angles_flat, bool simple_pseudoinverse
 ) const {
     // Get positions of all joints
     std::vector<Vec3> positions = forward_kinematics_impl(angles_flat);
@@ -299,48 +295,34 @@ std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
 
     for (const auto& obstacle : obstacles) {
         // For each segment (line between consecutive joints)
-        for (int i = 0; i < n_segments; ++i) {
+        for (int i = 1; i < n_segments; ++i) {
             Vec3 seg_start = (i == 0) ? starting_point : positions[i - 1];
             Vec3 seg_end = positions[i];
 
             // Compute distance from obstacle to segment
-            auto [closest_pt, distance, t] = point_to_segment_distance(obstacle.position, seg_start, seg_end);
+            auto [closest_pt_on_segment, closest_pt_on_obstacle] = obstacle->closest_points_to_segment(seg_start, seg_end);
+            
+            auto distance = (closest_pt_on_segment - closest_pt_on_obstacle).norm();
+            auto t = ((closest_pt_on_segment - seg_start).norm()) / ((seg_end - seg_start).norm() + 1e-12);
 
             // If this is the closest so far
             if (distance < min_distance) {
                 min_distance = distance;
                 closest_segment = i;
                 closest_t = t;
-                closest_point_on_segment = closest_pt;
+                closest_point_on_segment = closest_pt_on_segment;
 
-                // Repulsive direction: from obstacle toward closest point on segment
-                Vec3 repulsive_direction = closest_pt - obstacle.position;
-                double dir_norm = repulsive_direction.norm();
-                if (dir_norm > 1e-6) {
-                    repulsive_direction = repulsive_direction * (1.0 / dir_norm);
-                }
-                // Repulsive force inversely proportional to distance squared
-                repulsive_velocity_cartesian = repulsive_direction * (k_repel / (distance * distance + 1e-6));
+                // Compute repulsive force using obstacle's method
+                repulsive_velocity_cartesian = obstacle->repulsive_force(closest_pt_on_segment, k_repel);
             }
         }
     }
 
     if (closest_segment != -1) {
-        // Compute Jacobian for the closest point on the segment
-        double point_length = closest_t * segment_length;
-        Matrix J_segment = compute_jacobian_for_link(angles_flat, closest_segment, point_length);
-
-        // Compute pseudoinverse
-        Matrix J_pinv = pseudoinverse_damped(J_segment, 0.01);
-
-        // Convert Vec3 to Vector for multiplication
-        Vector cart_vel_vector(3);
-        cart_vel_vector[0] = repulsive_velocity_cartesian.x;
-        cart_vel_vector[1] = repulsive_velocity_cartesian.y;
-        cart_vel_vector[2] = repulsive_velocity_cartesian.z;
-
         // Compute joint velocities
-        Vector joint_velocity = J_pinv * cart_vel_vector;
+        Vector joint_velocity = velocity_pseudoinverse(
+            repulsive_velocity_cartesian, angles_flat, closest_segment, closest_t * segment_length, simple_pseudoinverse
+        );
 
         return {joint_velocity, repulsive_velocity_cartesian};
     } else {
@@ -348,6 +330,65 @@ std::pair<Vector, Vec3> VPFController::compute_repulsive_velocity_impl(
         Vector zero_velocity(2 * n_segments);
         return {zero_velocity, Vec3(0, 0, 0)};
     }
+}
+
+Vec3 VPFController::compute_repulsive_velocity_impl(
+    const Vec3& point
+) const {
+    Vec3 total_velocity_cartesian(0, 0, 0);
+
+    for (const auto& obstacle : obstacles) {
+        // Compute repulsive force
+        Vec3 repulsive_force = obstacle->repulsive_force(point, k_repel);
+
+        // Compute tangential field
+        Vec3 tangential_force = obstacle->tangential_field(point, target.position, k_tangential);
+
+        // Add both forces
+        total_velocity_cartesian = total_velocity_cartesian + repulsive_force + tangential_force;
+    }
+
+    return total_velocity_cartesian;
+}
+
+Vector VPFController::compute_limit_diff_impl(
+    const VPFJointAngles& angles
+) const {
+    Vector limit_joint_velocity(2 * n_segments);
+
+    // Log limits configuration
+    std::ostringstream limits_info;
+    limits_info << "thetaLimits.size()=" << angles.thetaLimits.size()
+                << ", theta.size()=" << angles.theta.size()
+                << ", phiLimits.size()=" << angles.phiLimits.size()
+                << ", phi.size()=" << angles.phi.size();
+    Logger::log(limits_info.str());
+    // print theta and phi angles
+    Logger::log_vector("Theta angles", angles.theta);
+    Logger::log_vector("Phi angles", angles.phi);
+
+    if ( angles.thetaLimits.size() == angles.theta.size() ){
+        for (int i = 0; i < n_segments; ++i) {
+            double theta_i = angles.theta[i];
+            double middle = (angles.thetaLimits[i].first + angles.thetaLimits[i].second) / 2.0;
+            double range = (angles.thetaLimits[i].second - angles.thetaLimits[i].first) / 2.0;
+            double distance_from_middle = theta_i - middle;
+            double limit_velocity = distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
+            limit_joint_velocity[i] = limit_velocity;
+        }
+    }
+    if ( angles.phiLimits.size() == angles.phi.size() ){
+        for (int i = 0; i < n_segments; ++i) {
+            double phi_i = angles.phi[i];
+            double middle = (angles.phiLimits[i].first + angles.phiLimits[i].second) / 2.0;
+            double range = (angles.phiLimits[i].second - angles.phiLimits[i].first) / 2.0;
+            double distance_from_middle = phi_i - middle;
+            double limit_velocity = distance_from_middle * std::abs(distance_from_middle) / (range * range + 1e-6);
+            limit_joint_velocity[n_segments + i] = limit_velocity;
+        }
+    }
+
+    return limit_joint_velocity;
 }
 
 // Public methods
@@ -375,10 +416,15 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
     Vector angles_flat = angles.flatten();
 
     // Compute attractive velocity
-    auto [attract_joint_vel, attract_cart_vel] = compute_attractive_velocity_impl(angles_flat, current_ee_velocity);
+    auto [attract_joint_vel, attract_cart_vel] = compute_end_effector_velocity_impl(angles_flat, current_ee_velocity);
 
     // Compute repulsive velocity
-    auto [repel_joint_vel, repel_cart_vel] = compute_repulsive_velocity_impl(angles_flat, current_ee_velocity);
+    auto [repel_joint_vel, repel_cart_vel] = compute_closest_link_repulsive_velocity_impl(angles_flat);
+    repel_joint_vel = repel_joint_vel * k_single_avoid;
+ 
+    // Log all velocity components
+    Logger::log_vector("attract_joint_vel", attract_joint_vel);
+    Logger::log_vector("repel_joint_vel", repel_joint_vel);
 
     // Combine joint velocities
     Vector total_joint_vel(2 * n_segments);
@@ -386,8 +432,30 @@ std::pair<Vector, Vec3> VPFController::compute_total_velocity(
         total_joint_vel[i] = attract_joint_vel[i] + repel_joint_vel[i];
     }
 
+    Logger::log_vector("total_joint_vel", total_joint_vel);
+
     // Combine cartesian velocities
     Vec3 total_cart_vel = attract_cart_vel + repel_cart_vel;
 
     return {total_joint_vel, total_cart_vel};
+}
+
+double VPFController::get_min_obstacle_distance(const VPFJointAngles& angles) const {
+    std::vector<Vec3> positions = forward_kinematics_impl(angles.flatten());
+    double min_distance = std::numeric_limits<double>::max();
+
+    for (const auto& obstacle : obstacles) {
+        for (int i = 0; i <= n_segments; ++i) {
+            Vec3 seg_start = (i == 0) ? starting_point : positions[i - 1];
+            Vec3 seg_end = positions[i];
+
+            auto [closest_pt_on_segment, closest_pt_on_obstacle] =
+                obstacle->closest_points_to_segment(seg_start, seg_end);
+            double distance = (closest_pt_on_segment - closest_pt_on_obstacle).norm();
+            if (distance < min_distance) {
+                min_distance = distance;
+            }
+        }
+    }
+    return min_distance;
 }
