@@ -338,8 +338,8 @@ where $\mathcal{E}^n_i$ is the unit direction of the $i$-th segment and $F^n$ is
 
 #### Segment Collision Avoidance
 
-For each (segment $i$, obstacle $j$) pair the closest point $c^*(q)$ on the segment is found. The repulsive velocity $\dot{q}_{\mathrm{rep}}$ is computed via the pseudoinverse of the Jacobian truncated at that point:
+For each (segment $i$, obstacle $j$) pair the closest point $c^{\ast}(q)$ on the segment is found. The repulsive velocity $\dot{q}_{\mathrm{rep}}$ is computed via the pseudoinverse of the Jacobian truncated at that point:
 
-$$\dot{q}_{\mathrm{rep}}(q) = J^\dagger_{c^{*}}(q) \cdot F^{*}_{\mathrm{rep}}(q)$$
+$$\dot{q}_{\mathrm{rep}}(q) = J^\dagger_{c^{\ast}}(q) \cdot F^{\ast}_{\mathrm{rep}}(q)$$
 
 This ensures that not only the end effector but all arm segments avoid obstacles.
